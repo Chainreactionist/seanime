@@ -522,13 +522,13 @@ function createTray() {
         },
     },
     ] : []), {
-        id: "quit", label: "Quit Seanime", click: () => {
+        id: "quit", label: "Quit Aniwatch", click: () => {
             cleanupAndExit()
         },
     },
     ])
 
-    tray.setToolTip("Seanime")
+    tray.setToolTip("Aniwatch")
 
     if (process.platform !== "darwin") {
         tray.setContextMenu(contextMenu)
@@ -690,9 +690,15 @@ async function launchSeanimeServer(isRestart: boolean): Promise<void> {
                 logger.server.info("Using TEST_DATADIR", process.env.TEST_DATADIR)
                 args.push("-datadir", process.env.TEST_DATADIR)
             } else {
-                const devDataDir = path.join(app.getPath("appData"), "Seanime-dev")
+                const devDataDir = path.join(app.getPath("appData"), "Aniwatch-dev")
                 args.push("-datadir", devDataDir)
             }
+        } else {
+            // Keep the personal library out of the official Seanime data directory.
+            const dataDir = path.join(app.getPath("userData"), "server")
+            process.env.SEANIME_DATA_DIR = dataDir
+            process.env.SEANIME_SERVER_PORT = "43212"
+            args.push("-datadir", dataDir, "-port", "43212")
         }
 
         args.push("-desktop-sidecar", "true")
@@ -1192,7 +1198,7 @@ app.whenReady().then(async () => {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         logger.app.error("Failed to initialize MpvCore", formatError(error))
-        dialog.showErrorBox("Seanime Denshi could not start MpvCore", message)
+        dialog.showErrorBox("Aniwatch could not start MpvCore", message)
         app.quit()
         return
     }
@@ -1231,8 +1237,8 @@ app.whenReady().then(async () => {
     }
 
     autoUpdater.setFeedURL(updateConfig as any)
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = true
+    autoUpdater.autoDownload = false
+    autoUpdater.autoInstallOnAppQuit = false
     autoUpdater.disableWebInstaller = true
 
     if (!_development && (process.platform === "darwin" || process.platform === "win32")) {
@@ -1271,21 +1277,7 @@ app.whenReady().then(async () => {
     })
 
     ipcMain.handle("install-update", async () => {
-        try {
-            if (!updateDownloaded) {
-                logger.updater.info("Install requested before download completed; starting download")
-                // Trigger download if not already downloaded
-                await autoUpdater.checkForUpdatesAndNotify()
-                throw new Error("Update download initiated. Please wait for download to complete.")
-            }
-            logger.updater.info("Installing update")
-            autoUpdater.quitAndInstall(false, true)
-            return true
-        }
-        catch (error) {
-            logger.updater.error("Update installation failed", formatError(error))
-            throw error
-        }
+        throw new Error("Aniwatch updates are built from the personal branch.")
     })
 
     ipcMain.handle("kill-server", async () => {
@@ -1317,7 +1309,7 @@ app.whenReady().then(async () => {
         await launchSeanimeServer(false)
         logStartupEvent("Server launched successfully")
         // Check for updates only after server launch and main window setup is successful
-        autoUpdater.checkForUpdatesAndNotify()
+        autoUpdater.checkForUpdates()
     }
     catch (error) {
         logger.startup.error("Server launch failed", formatError(error))

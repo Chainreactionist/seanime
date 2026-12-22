@@ -1,4 +1,3 @@
-import { useDownloadMacDenshiUpdate } from "@/api/hooks/download.hooks"
 import { useGetLatestUpdate } from "@/api/hooks/releases.hooks"
 import { UpdateChangelogBody } from "@/app/(main)/_features/update/update-helper"
 import { useWebsocketMessageListener } from "@/app/(main)/_hooks/handle-websockets"
@@ -54,7 +53,6 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
     const [downloadProgress, setDownloadProgress] = React.useState(0)
 
     const isMacOS = window.electron?.platform === "darwin"
-    const { mutate: downloadMacUpdate, isPending: isMacUpdatePending } = useDownloadMacDenshiUpdate()
 
     const checkElectronUpdate = React.useCallback(() => {
         if (serverStatus?.settings?.library?.disableUpdateCheck) return
@@ -151,52 +149,7 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
             setIsUpdating(true)
 
             if (window.electron) {
-                // macOS: Use manual download and install flow
-                if (isMacOS) {
-                    if (!updateData?.release?.version) {
-                        toast.error("Update version not found")
-                        setIsUpdating(false)
-                        return
-                    }
-
-                    // Find the macOS arm64 asset
-                    const macAsset = updateData.release.assets?.find(asset =>
-                        asset.name.includes("denshi")
-                        && asset.name.includes("MacOS")
-                        && asset.name.includes("arm64")
-                        && asset.name.endsWith(".zip"),
-                    )
-
-                    if (!macAsset) {
-                        toast.error("macOS update asset not found")
-                        setIsUpdating(false)
-                        return
-                    }
-
-                    toast.info("Downloading and installing update...")
-                    setIsDownloading(true)
-
-                    downloadMacUpdate({
-                        download_url: macAsset.browser_download_url,
-                        version: updateData.release.version,
-                    }, {
-                        onSuccess: () => {
-                            setIsInstalled(true)
-                            toast.success("Update installed! Closing app...")
-                            // Close the app after a short delay
-                            setTimeout(() => {
-                                window.electron?.send("quit-app")
-                            }, 2000)
-                        },
-                        onError: (error) => {
-                            logger("ELECTRON").error("Failed to install macOS update", error)
-                            toast.error(`Failed to install update: ${error.message}`)
-                            setIsUpdating(false)
-                            setIsDownloading(false)
-                        },
-                    })
-                    return
-                }
+                if (isMacOS) return
 
                 // Windows/Linux: Use electron-updater flow
                 // If not downloaded yet, trigger download first
@@ -244,7 +197,7 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
         <div className="fixed top-0 left-0 w-full h-full bg-[--background] flex items-center z-[9999]">
             <div className="container max-w-4xl py-10">
                 <div className="mb-4 flex justify-center w-full">
-                    <img src="/seanime-logo.png" alt="logo" className="w-14 h-auto" />
+                    <img src="/aniwatch.png" alt="logo" className="w-14 h-auto" />
                 </div>
                 <p className="text-center text-lg">
                     Update installed. Restart the app.
@@ -272,7 +225,7 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
                 contentClass="max-w-3xl"
             >
                 <div className="space-y-2">
-                    <h3 className="text-center">A new update is available!</h3>
+                    <h3 className="text-center">A new Seanime release is available</h3>
                     <h4 className="font-bold flex gap-2 text-center items-center justify-center">
                         <span className="text-[--muted]">{updateData?.current_version}</span> <FiArrowRight />
                         <span className="text-indigo-200">{updateData?.release?.version}</span></h4>
@@ -290,21 +243,17 @@ export function ElectronUpdateModal(props: UpdateModalProps) {
                         {electronUpdate && !isMacOS && <Button
                             leftIcon={<GrInstall className="text-2xl" />}
                             onClick={handleInstallUpdate}
-                            loading={isUpdating || isDownloading || isMacUpdatePending}
+                            loading={isUpdating || isDownloading}
                             disabled={isLoading}
                         >
 
                             {isDownloading ? `Downloading... ${downloadProgress}%` :
                                 isDownloaded ? "Install now" : "Download & Install"}
                         </Button>}
-                        {electronUpdate && isMacOS && <Button
-                            leftIcon={<GrInstall className="text-2xl" />}
-                            onClick={handleInstallUpdate}
-                            loading={isUpdating || isMacUpdatePending}
-                            disabled={isLoading}
-                        >
-                            {(isMacUpdatePending) ? "Installing..." : "Install now"}
-                        </Button>}
+                        {isMacOS && <Alert intent="info">
+                            To keep your Aniwatch changes, merge this Seanime release into the personal branch
+                            and rebuild with <code>./aniwatch update</code> in the project folder.
+                        </Alert>}
                         <div className="flex flex-1" />
                         {!updateData?.release?.tag_name?.includes("v2.") && <SeaLink href={updateData?.release?.html_url || ""} target="_blank">
                             <Button intent="white-subtle" rightIcon={<BiLinkExternal />}>See on GitHub</Button>

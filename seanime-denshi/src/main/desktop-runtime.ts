@@ -5,7 +5,7 @@ import { log } from "./logging"
 
 const LOCAL_EMBED_HOST = "127.0.0.1"
 const DESKTOP_SERVER_HOST = "127.0.0.1"
-const DESKTOP_SERVER_DEFAULT_PORT = 43211
+const DESKTOP_SERVER_DEFAULT_PORT = 43212
 const DESKTOP_SERVER_DEV_PORT = 43000
 
 export const allowedWebviewOrigins = new Set<string>()
@@ -49,8 +49,6 @@ export function normalizeUpdateFeedURL(candidate: string, fallbackURL: string): 
 export function getDesktopServerPort(): number {
     if (process.env.NODE_ENV === "development") return DESKTOP_SERVER_DEV_PORT
 
-    const envPort = Number.parseInt(process.env.SEANIME_SERVER_PORT || "", 10)
-    if (Number.isInteger(envPort) && envPort > 0) return envPort
     return DESKTOP_SERVER_DEFAULT_PORT
 }
 

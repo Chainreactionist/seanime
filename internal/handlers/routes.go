@@ -318,9 +318,12 @@ func InitRoutes(app *core.App, e *echo.Echo) {
 
 	v1.GET("/latest-update", h.HandleGetLatestUpdate)
 	v1.GET("/changelog", h.HandleGetChangelog)
-	v1.POST("/install-update", h.HandleInstallLatestUpdate)
+	// Keep release checks available without installing official binaries over either app.
+	if !app.IsDesktopSidecar {
+		v1.POST("/install-update", h.HandleInstallLatestUpdate)
+		v1.POST("/download-mac-denshi-update", h.HandleDownloadMacDenshiUpdate)
+	}
 	v1.POST("/download-release", h.HandleDownloadRelease)
-	v1.POST("/download-mac-denshi-update", h.HandleDownloadMacDenshiUpdate)
 	v1.POST("/check-for-updates", h.HandleCheckForUpdates)
 
 	//

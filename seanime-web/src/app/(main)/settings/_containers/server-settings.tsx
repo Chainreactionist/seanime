@@ -309,15 +309,15 @@ export function ServerSettings(props: ServerSettingsProps) {
                     label={__isElectronDesktop__ ? "Do not fetch updates" : "Do not check for updates"}
                     help={__isElectronDesktop__ ? (<span className="flex gap-2 items-center">
                         <LuCircleAlert className="size-4 text-[--blue]" />
-                        <span>If enabled, new releases won't be displayed. Seanime Denshi may still auto-update in the background.</span>
+                        <span>Hide notifications about new Seanime releases.</span>
                     </span>) : "If enabled, Seanime will not check for new releases."}
-                    moreHelp={__isElectronDesktop__ ? "You cannot disable auto-updates for Seanime Denshi." : undefined}
+                    moreHelp={__isElectronDesktop__ ? "Aniwatch is updated by merging and rebuilding from source." : undefined}
                     icon={<TbDownloadOff className="" />}
                 />
                 <Field.Select
                     label="Update Channel"
                     name="updateChannel"
-                    help={__isElectronDesktop__ ? "Also applies to Seanime Denshi auto-updates." : ""}
+                    help={__isElectronDesktop__ ? "Aniwatch only checks for new releases." : ""}
                     options={[
                         { label: "GitHub (Default)", value: "github" },
                         { label: "Seanime", value: "seanime" },

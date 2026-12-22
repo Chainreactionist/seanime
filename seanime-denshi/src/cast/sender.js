@@ -51,7 +51,7 @@ class CastSender extends EventEmitter {
         return url
             .replace(/127\.0\.0\.1/g, lanIP)
             .replace(/localhost/g, lanIP)
-            .replace(/{{SERVER_URL}}/g, `http://${lanIP}:${serverPort || 43211}`)
+            .replace(/{{SERVER_URL}}/g, `http://${lanIP}:${serverPort || 43212}`)
     }
 
     startDiscovery() {

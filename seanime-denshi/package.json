@@ -1,7 +1,8 @@
 {
   "name": "seanime-denshi",
   "version": "3.10.5",
-  "description": "Electron-based Desktop client for Seanime",
+  "productName": "Aniwatch",
+  "description": "Aniwatch, a personal build of Seanime Denshi",
   "main": "dist/main/index.js",
   "author": "5rahim <talkwithrahim@gmail.com>",
   "scripts": {
@@ -37,8 +38,8 @@
       "mirror": "https://seanime.app/assets/electron/",
       "customDir": "v42.4.0"
     },
-    "appId": "app.seanime.denshi",
-    "productName": "Seanime Denshi",
+    "appId": "com.chainreactionist.aniwatch",
+    "productName": "Aniwatch",
     "asar": true,
     "extraResources": [
       {
@@ -55,10 +56,11 @@
       "provider": "generic",
       "url": "https://github.com/5rahim/seanime/releases/latest/download",
       "channel": "latest",
-      "publishAutoUpdate": true,
+      "publishAutoUpdate": false,
       "useMultipleRangeRequest": false
     },
     "mac": {
+      "icon": "assets/aniwatch.icns",
       "category": "public.app-category.entertainment",
       "target": [
         {
@@ -74,7 +76,7 @@
       "gatekeeperAssess": false,
       "entitlements": "assets/entitlements.mac.plist",
       "entitlementsInherit": "assets/entitlements.mac.plist",
-      "artifactName": "seanime-denshi-${version}_MacOS_${arch}.${ext}",
+      "artifactName": "aniwatch-${version}_MacOS_${arch}.${ext}",
       "identity": "-"
     },
     "win": {

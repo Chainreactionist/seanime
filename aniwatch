@@ -1,0 +1,98 @@
+#!/bin/bash
+# Local Apple Silicon build. Keep this independent of Seanime's release workflow.
+set -euo pipefail
+cd "$(dirname "$0")"
+root="$PWD"
+export PATH="$root/.local/go/bin:$PATH"
+export GOPATH="$root/.local/gopath" GOCACHE="$root/.local/gocache"
+bundle="com.chainreactionist.aniwatch"
+app="$root/seanime-denshi/dist/mac-arm64/Aniwatch.app"
+target="/Applications/Aniwatch.app"
+fail() { echo "$*" >&2; exit 1; }
+require_mac() {
+    [[ "$(uname -sm)" == "Darwin arm64" ]] || fail "This build is for Apple Silicon Macs."
+    [[ "$(git branch --show-current)" == personal ]] || fail "Switch to the personal branch first."
+}
+latest() {
+    tag=$(curl -fsSL --max-time 45 --retry 2 https://api.github.com/repos/5rahim/seanime/releases/latest |
+        node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).tag_name')
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Unexpected release tag $tag"
+    echo "Latest stable Seanime release is $tag"
+    echo "Aniwatch is based on v$(node -p "require('./seanime-denshi/package.json').version")"
+}
+merge_release() {
+    [[ -z "$(git status --porcelain)" ]] || fail "Commit or stash changes before updating."
+    [[ "$(git remote get-url upstream)" == https://github.com/5rahim/seanime.git ]] || fail "Check upstream URL."
+    latest
+    git fetch --no-tags upstream "refs/tags/$tag:refs/tags/$tag"
+    if git merge-base --is-ancestor "$tag" HEAD; then
+        echo "Already merged. Use ./aniwatch install to rebuild and install local changes."
+        exit 0
+    fi
+    git branch "backup/aniwatch-$(date +%Y%m%d-%H%M%S)" HEAD
+    if ! git merge --no-edit --no-ff "$tag"; then
+        fail "Resolve the merge and commit, then run ./aniwatch install. To cancel, use git merge --abort."
+    fi
+}
+check_bundle() {
+    [[ "$(plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist")" == "$bundle" ]] || fail "Unexpected bundle ID."
+    [[ -x "$1/Contents/MacOS/Aniwatch" && -x "$1/Contents/Resources/binaries/seanime-server-darwin-arm64" ]] || fail "Missing executable."
+    [[ -s "$1/Contents/Resources/native-builds/darwin-arm64/mpv-prism.node" ]] || fail "Missing native player."
+    codesign --verify --deep --strict "$1"
+}
+package_app() {
+    (
+        cd seanime-denshi
+        npm run build:main
+        runtime="$root/.local/runtime-$(node -p "require('./package.json').devDependencies.electron")"
+        flags=()
+        if [[ -d "$runtime/Electron.app" ]]; then flags+=("--config.electronDist=$runtime"); fi
+        node_modules/.bin/electron-builder --mac --arm64 --dir --publish never ${flags[@]+"${flags[@]}"}
+    )
+    codesign --force --deep --sign - "$app"
+    check_bundle "$app"
+}
+build() {
+    command -v go >/dev/null || fail "Install Go as specified in go.mod or unpack it into .local/go."
+    (cd seanime-web && npm ci --no-audit --no-fund && npm run build && npm run build:denshi)
+    [[ -s seanime-web/out/index.html && -s seanime-web/out-denshi/index.html ]] || fail "Missing web output."
+    mkdir -p web seanime-denshi/{web-denshi,binaries}
+    rsync -a --delete seanime-web/out/ web/
+    rsync -a --delete seanime-web/out-denshi/ seanime-denshi/web-denshi/
+    CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o seanime-denshi/binaries/seanime-server-darwin-arm64 .
+    (cd seanime-denshi && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --no-audit --no-fund && npm run sync:mpv-prism -- darwin-arm64)
+    package_app
+}
+deploy() {
+    check_bundle "$app"
+    [[ ! -L "$target" ]] || fail "Refusing to replace a symlink."
+    if [[ -e "$target" ]]; then
+        check_bundle "$target"
+        if pgrep -x Aniwatch >/dev/null; then fail "Quit Aniwatch before deploying."; fi
+    fi
+    staging=$(mktemp -d "/Applications/.aniwatch.XXXXXXXX")
+    ditto "$app" "$staging/Aniwatch.app"
+    check_bundle "$staging/Aniwatch.app"
+    if [[ -e "$target" ]]; then
+        backup="$root/.local/backups/$(date +%Y%m%d-%H%M%S)"
+        mkdir -p "$backup"
+        mv "$target" "$backup/Aniwatch.app"
+        echo "Previous app saved in $backup"
+    fi
+    if ! mv "$staging/Aniwatch.app" "$target"; then
+        if [[ -n "${backup:-}" ]]; then mv "$backup/Aniwatch.app" "$target"; fi
+        fail "Install failed."
+    fi
+    rmdir "$staging"
+    check_bundle "$target"
+    echo "Installed $target"
+}
+require_mac
+case "${1:-check}" in
+    check) latest ;;
+    build) build ;;
+    install) build; deploy ;;
+    deploy) deploy ;;
+    update) merge_release; build; deploy ;;
+    *) fail "Usage: ./aniwatch [check|build|install|deploy|update]" ;;
+esac

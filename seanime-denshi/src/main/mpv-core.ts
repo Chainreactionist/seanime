@@ -36,7 +36,7 @@ let mpvCoreLogsReset = false
 let mpvPrismMain: { dispose: () => void } | null = null
 
 function getMpvCoreTempDirectory(): string {
-    return path.join(app.getPath("temp"), "seanime-mpvcore")
+    return path.join(app.getPath("temp"), "aniwatch-mpvcore")
 }
 
 function getMpvCoreConfigDirectory(): string {
