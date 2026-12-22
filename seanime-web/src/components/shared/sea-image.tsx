@@ -113,13 +113,15 @@ const Image = forwardRef<HTMLImageElement, _ImageProps>((
 
     const staticBlur = isStaticImport ? src.blurDataURL : undefined
 
-    useEffect(() => {
-        setIsLoaded(false)
-    }, [imageSrc])
-
     const blurUrl = (placeholder && placeholder !== "blur" && placeholder !== "empty")
         ? placeholder
         : (placeholder === "blur" ? (blurDataURL || staticBlur) : undefined)
+
+    useEffect(() => {
+        if (blurUrl) {
+            setIsLoaded(false)
+        }
+    }, [imageSrc, blurUrl])
 
     const fillStyle: React.CSSProperties = fill ? {
         position: "absolute",
@@ -159,7 +161,9 @@ const Image = forwardRef<HTMLImageElement, _ImageProps>((
                 ...style,
             }}
             onLoad={(e) => {
-                setIsLoaded(true)
+                if (blurUrl) {
+                    setIsLoaded(true)
+                }
                 onLoad?.(e)
             }}
             {...props}

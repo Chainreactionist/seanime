@@ -86,7 +86,7 @@ function useMediaCollectionEntry(type: "anime" | "manga", mediaId: number) {
     return useAtomValue(entryAtom)
 }
 
-export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCardProps<T>) {
+function MediaEntryCardInner<T extends "anime" | "manga">(props: MediaEntryCardProps<T>) {
 
     const {
         media,
@@ -241,8 +241,6 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
         }
     }, [libraryData?.sharedPath, openDirInLibraryExplorer])
 
-    const stringifiedListData = React.useMemo(() => JSON.stringify(listData), [listData])
-
     if (!media) return null
 
     return (
@@ -251,7 +249,6 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
             data-media-mal-id={media.idMal}
             data-media-type={type}
             className={props.containerClassName}
-            data-list-data={stringifiedListData}
             onPointerEnter={handleCardMouseEnter}
             onPointerLeave={handleCardMouseLeave}
         >
@@ -475,3 +472,6 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
         </MediaEntryCardContainer>
     )
 }
+
+export const MediaEntryCard = React.memo(MediaEntryCardInner) as typeof MediaEntryCardInner
+

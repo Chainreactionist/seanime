@@ -31,7 +31,7 @@ export function setupLogging(): void {
     loggingInitialized = true
 
     log.initialize()
-    log.transports.file.level = "debug"
+    log.transports.file.level = process.env.NODE_ENV === "development" ? "debug" : "info"
 
     log.transports.file.transforms.push(({ data }) => {
         return stripAnsiFromData(data)

@@ -9,7 +9,7 @@ import { atom, useAtomValue } from "jotai"
 import { useSetAtom } from "jotai/react"
 import { AnimatePresence, motion } from "motion/react"
 import React, { useEffect, useState } from "react"
-import { useWindowScroll } from "react-use"
+import { useScrollThreshold } from "@/hooks/use-scroll-threshold"
 
 export const __mangaLibraryHeaderImageAtom = atom<string | null>(null)
 export const __mangaLibraryHeaderMangaAtom = atom<AL_BaseManga | null>(null)
@@ -23,7 +23,6 @@ export function MangaLibraryHeader({ manga }: { manga: AL_BaseManga[] }) {
     const image = useAtomValue(__mangaLibraryHeaderImageAtom)
     const [actualImage, setActualImage] = useState<string | null>(null)
     const [prevImage, setPrevImage] = useState<string | null>(null)
-    const [dimmed, setDimmed] = useState(false)
 
     const setHeaderManga = useSetAtom(__mangaLibraryHeaderMangaAtom)
 
@@ -57,14 +56,7 @@ export function MangaLibraryHeader({ manga }: { manga: AL_BaseManga[] }) {
         }
     }, [actualImage])
 
-    const { y } = useWindowScroll()
-
-    useEffect(() => {
-        if (y > 100)
-            setDimmed(true)
-        else
-            setDimmed(false)
-    }, [(y > 100)])
+    const dimmed = useScrollThreshold(100)
 
     if (!image) return null
 

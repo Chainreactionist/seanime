@@ -1,6 +1,6 @@
 import { getServerBaseUrl } from "@/api/client/server-url"
 import { serverAuthTokenAtom, serverStatusAtom } from "@/app/(main)/_atoms/server-status.atoms"
-import { websocketAtom, WebSocketContext } from "@/app/(main)/_atoms/websocket.atoms"
+import { dispatchWebSocketMessage, websocketAtom, WebSocketContext } from "@/app/(main)/_atoms/websocket.atoms"
 import { ElectronRestartServerPrompt } from "@/app/(main)/_electron/electron-restart-server-prompt"
 import { ExtensionPrompt } from "@/app/(main)/_features/plugin/extension-prompt"
 import { __openDrawersAtom } from "@/components/ui/drawer"
@@ -254,7 +254,7 @@ function WebsocketManagement() {
                     }, 5000) // Start ping interval 5 seconds after heartbeat to offset them
                 })
 
-                // Add message handler for pong responses
+                // Single centralized message handler: parse JSON once and dispatch to registered listeners
                 socketRef.current?.addEventListener("message", (event) => {
                     try {
                         const data = JSON.parse(event.data) as { type: string; payload?: any }
@@ -270,11 +270,15 @@ function WebsocketManagement() {
                         if (data.type === "pong") {
                             // Update the last pong timestamp
                             lastPongRef.current = Date.now()
-                            // For debugging purposes
-                            // logger("WebsocketProvider").info("Pong received, timestamp updated", lastPongRef.current)
+                            return
+                        }
+
+                        if (data.type) {
+                            dispatchWebSocketMessage(data.type, data.payload)
                         }
                     }
                     catch (e) {
+                        logger("WebsocketProvider").error("Error parsing WebSocket message", e)
                     }
                 })
 

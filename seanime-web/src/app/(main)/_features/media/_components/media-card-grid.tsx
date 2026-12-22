@@ -88,143 +88,33 @@ export function MediaCardLazyGrid({
     )
 }
 
-const colClasses = [
-    { min: 0, cols: 2 },
-    { min: 768, cols: 3 },
-    { min: 1080, cols: 4 },
-    { min: 1320, cols: 5 },
-    { min: 1750, cols: 6 },
-    { min: 1850, cols: 7 },
-    { min: 2000, cols: 8 },
-]
-
 export function MediaCardLazyGridRenderer({
     children,
-    itemCount,
+    itemCount: _itemCount,
     maxCol = 8,
     ...rest
 }: MediaCardLazyGridProps) {
-    const [visibleIndices, setVisibleIndices] = React.useState<Set<number>>(new Set())
-    const [itemHeights, setItemHeights] = React.useState<Map<number, number>>(new Map())
-    const gridRef = React.useRef<HTMLDivElement>(null)
-    const itemRefs = React.useRef<(HTMLDivElement | null)[]>([])
-    const observerRef = React.useRef<IntersectionObserver | null>(null)
-
-    const _colClasses = colClasses.map(n => ({ min: n.min, cols: n.cols > maxCol ? maxCol : n.cols }))
-
-    // Determine initial columns based on window width
-    const initialColumns = _colClasses.find(c => window.innerWidth >= c.min)?.cols ?? 8
-
-    // Initialize visible indices with first row
-    React.useEffect(() => {
-        const initialVisibleIndices = new Set(
-            Array.from(Array(Math.min(initialColumns, itemCount)).keys()),
-        )
-        setVisibleIndices(initialVisibleIndices)
-
-        // Clear heights when component unmounts
-        return () => {
-            setItemHeights(new Map())
-        }
-    }, [initialColumns, itemCount])
-
-    // Intersection Observer to track which items become visible
-    React.useEffect(() => {
-        if (!gridRef.current) return
-
-        const observerOptions = {
-            root: null,
-            rootMargin: "200px 0px",
-            threshold: 0,
-        }
-
-        observerRef.current = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                const index = parseInt(entry.target.getAttribute("data-index") ?? "-1")
-
-                if (entry.isIntersecting) {
-                    // Add to visible indices
-                    setVisibleIndices(prev => {
-                        const updated = new Set(prev)
-                        updated.add(index)
-                        return updated
-                    })
-                } else {
-                    // Remove from visible indices when scrolled out
-                    setVisibleIndices(prev => {
-                        const updated = new Set(prev)
-                        // Keep initial row always visible
-                        if (index >= initialColumns) {
-                            updated.delete(index)
-                        }
-                        return updated
-                    })
-                }
-            })
-        }, observerOptions)
-
-        // Observe all items
-        itemRefs.current.forEach(ref => {
-            if (ref) observerRef.current?.observe(ref)
-        })
-
-        return () => {
-            observerRef.current?.disconnect()
-        }
-    }, [itemCount, initialColumns])
-
-    // Function to update item heights
-    const updateItemHeight = React.useCallback((index: number, height: number) => {
-        setItemHeights(prev => {
-            const updated = new Map(prev)
-            updated.set(index, height)
-            return updated
-        })
-    }, [])
-
     return (
         <div data-media-card-lazy-grid-renderer {...rest}>
             <div
-                data-media-card-lazy-grid className={cn(
-                maxCol === 7 ? gridClassMax7 : maxCol === 6 ? gridClassMax6 : maxCol === 5 ? gridClassMax5 : maxCol === 4 ? gridClassMax4 : gridClass,
-            )} ref={gridRef}
+                data-media-card-lazy-grid
+                className={cn(
+                    maxCol === 7 ? gridClassMax7 : maxCol === 6 ? gridClassMax6 : maxCol === 5 ? gridClassMax5 : maxCol === 4 ? gridClassMax4 : gridClass,
+                )}
             >
-                {React.Children.map(children, (child, index) => {
-                    const isVisible = visibleIndices.has(index)
-                    const storedHeight = itemHeights.get(index)
-
-                    return (
-                        <div
-                            data-media-card-lazy-grid-item
-                            ref={el => { itemRefs.current[index] = el }}
-                            data-index={index}
-                            key={!!(child as React.ReactElement)?.key ? (child as React.ReactElement)?.key : index}
-                            className="transition-all duration-300 ease-in-out"
-                        >
-                            {isVisible ? (
-                                <div
-                                    data-media-card-lazy-grid-item-content
-                                    ref={(el) => {
-                                        // Measure and store height when first rendered
-                                        if (el && !storedHeight) {
-                                            updateItemHeight(index, el.offsetHeight)
-                                        }
-                                    }}
-                                >
-                                    {child}
-                                </div>
-                            ) : (
-                                <Skeleton
-                                    data-media-card-lazy-grid-item-skeleton
-                                    className="w-full"
-                                    style={{
-                                        height: storedHeight || "300px",
-                                    }}
-                                ></Skeleton>
-                            )}
-                        </div>
-                    )
-                })}
+                {React.Children.map(children, (child, index) => (
+                    <div
+                        data-media-card-lazy-grid-item
+                        data-index={index}
+                        key={!!(child as React.ReactElement)?.key ? (child as React.ReactElement)?.key : index}
+                        style={{
+                            contentVisibility: "auto",
+                            containIntrinsicSize: "auto 320px",
+                        }}
+                    >
+                        {child}
+                    </div>
+                ))}
             </div>
         </div>
     )

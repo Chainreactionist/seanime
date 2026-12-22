@@ -8,8 +8,6 @@ import { pipeline } from "node:stream/promises"
 import type { DenshiSettings } from "./denshi-settings"
 import { log } from "./logging"
 
-const archiver: any = require("archiver")
-
 const MPVCORE_TEMP_SUBTITLE_EXTENSIONS = new Set([".srt", ".ass", ".ssa", ".vtt", ".ttml", ".stl", ".txt"])
 const MPVCORE_MAX_SUBTITLE_BYTES = 20 * 1024 * 1024
 const MPVCORE_ANIME4K_MAX_SHADERS = 512
@@ -359,6 +357,7 @@ async function exportMpvCoreLogs(): Promise<string> {
         const anonymizedFiles = await toAnonymizedLogs(files, tempDir)
 
         await new Promise<void>((resolve, reject) => {
+            const archiver: any = require("archiver")
             const output = fs.createWriteStream(outputPath)
             const archive = archiver("zip", { zlib: { level: 9 } })
 

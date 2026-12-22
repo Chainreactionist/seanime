@@ -1,18 +1,4 @@
-import { ScanProgressBar } from "@/app/(main)/_features/anime-library/_containers/scan-progress-bar"
-import { ScannerModal } from "@/app/(main)/_features/anime-library/_containers/scanner-modal"
-import { ErrorExplainer } from "@/app/(main)/_features/error-explainer/error-explainer"
-import { IssueReport } from "@/app/(main)/_features/issue-report/issue-report"
-import { LibraryExplorerDrawer } from "@/app/(main)/_features/library-explorer/library-explorer-drawer"
-import { LibraryWatcher } from "@/app/(main)/_features/library-watcher/library-watcher"
-import { MediaPreviewModal } from "@/app/(main)/_features/media/_containers/media-preview-modal"
 import { MainSidebar } from "@/app/(main)/_features/navigation/main-sidebar"
-import { GlobalPlaylistManager } from "@/app/(main)/_features/playlists/_containers/global-playlist-manager"
-import { PlaylistListModal } from "@/app/(main)/_features/playlists/playlist-list-modal"
-import { PluginManager } from "@/app/(main)/_features/plugin/plugin-manager"
-import { PluginWebviewSlot } from "@/app/(main)/_features/plugin/webview/plugin-webviews"
-import { ManualProgressTracking } from "@/app/(main)/_features/progress-tracking/manual-progress-tracking"
-import { PlaybackManagerProgressTracking } from "@/app/(main)/_features/progress-tracking/playback-manager-progress-tracking"
-import { SeaCommand } from "@/app/(main)/_features/sea-command/sea-command"
 import { useChangelogTourListener } from "@/app/(main)/_features/tour/changelog-tour.tsx"
 
 import { useAnimeCollectionLoader } from "@/app/(main)/_hooks/anilist-collection-loader"
@@ -28,8 +14,6 @@ import { useMangaListener } from "@/app/(main)/_listeners/manga.listeners"
 import { useMiscEventListeners } from "@/app/(main)/_listeners/misc-events.listeners"
 import { useSyncListener } from "@/app/(main)/_listeners/sync.listeners"
 import { useTorrentStreamListener } from "@/app/(main)/entry/_containers/torrent-stream/_lib/handle-torrent-stream"
-import { PlaybackPlayPill } from "@/app/(main)/entry/_containers/torrent-stream/playback-play-pill"
-import { ChapterDownloadsDrawer } from "@/app/(main)/manga/_containers/chapter-downloads/chapter-downloads-drawer"
 import { MangaPreferencesSync, MangaSourceRefreshSync } from "@/app/(main)/manga/_lib/manga-preferences-sync"
 import { LoadingOverlayWithLogo } from "@/components/shared/loading-overlay-with-logo"
 import { AppLayout, AppLayoutContent, AppLayoutSidebar, AppSidebarProvider } from "@/components/ui/app-layout"
@@ -38,14 +22,32 @@ import { __isElectronDesktop__ } from "@/types/constants"
 import React from "react"
 import { useServerStatus } from "../../_hooks/use-server-status"
 import { useInvalidateQueriesListener } from "../../_listeners/invalidate-queries.listeners"
-import { Announcements } from "../announcements"
-import { NakamaManager } from "../nakama/nakama-manager"
-import { NakamaWatchPartyChat, NakamaWatchPartyChatProvider } from "../nakama/nakama-watch-party-chat"
 import { RateLimitLoader } from "../rate-limit-loader"
 import { TopIndefiniteLoader } from "../top-indefinite-loader"
 
 const MpvCoreLazyWrapper = React.lazy(() => import("@/app/(main)/_features/mpv-core/mpv-core-lazy-wrapper"))
 const NativePlayerLazyWrapper = React.lazy(() => import("@/app/(main)/_features/native-player/native-player-lazy-wrapper"))
+
+const ScanProgressBar = React.lazy(() => import("@/app/(main)/_features/anime-library/_containers/scan-progress-bar").then(m => ({ default: m.ScanProgressBar })))
+const ScannerModal = React.lazy(() => import("@/app/(main)/_features/anime-library/_containers/scanner-modal").then(m => ({ default: m.ScannerModal })))
+const ErrorExplainer = React.lazy(() => import("@/app/(main)/_features/error-explainer/error-explainer").then(m => ({ default: m.ErrorExplainer })))
+const IssueReport = React.lazy(() => import("@/app/(main)/_features/issue-report/issue-report").then(m => ({ default: m.IssueReport })))
+const LibraryExplorerDrawer = React.lazy(() => import("@/app/(main)/_features/library-explorer/library-explorer-drawer").then(m => ({ default: m.LibraryExplorerDrawer })))
+const LibraryWatcher = React.lazy(() => import("@/app/(main)/_features/library-watcher/library-watcher").then(m => ({ default: m.LibraryWatcher })))
+const MediaPreviewModal = React.lazy(() => import("@/app/(main)/_features/media/_containers/media-preview-modal").then(m => ({ default: m.MediaPreviewModal })))
+const GlobalPlaylistManager = React.lazy(() => import("@/app/(main)/_features/playlists/_containers/global-playlist-manager").then(m => ({ default: m.GlobalPlaylistManager })))
+const PlaylistListModal = React.lazy(() => import("@/app/(main)/_features/playlists/playlist-list-modal").then(m => ({ default: m.PlaylistListModal })))
+const PluginManager = React.lazy(() => import("@/app/(main)/_features/plugin/plugin-manager").then(m => ({ default: m.PluginManager })))
+const PluginWebviewSlot = React.lazy(() => import("@/app/(main)/_features/plugin/webview/plugin-webviews").then(m => ({ default: m.PluginWebviewSlot })))
+const ManualProgressTracking = React.lazy(() => import("@/app/(main)/_features/progress-tracking/manual-progress-tracking").then(m => ({ default: m.ManualProgressTracking })))
+const PlaybackManagerProgressTracking = React.lazy(() => import("@/app/(main)/_features/progress-tracking/playback-manager-progress-tracking").then(m => ({ default: m.PlaybackManagerProgressTracking })))
+const SeaCommand = React.lazy(() => import("@/app/(main)/_features/sea-command/sea-command").then(m => ({ default: m.SeaCommand })))
+const PlaybackPlayPill = React.lazy(() => import("@/app/(main)/entry/_containers/torrent-stream/playback-play-pill").then(m => ({ default: m.PlaybackPlayPill })))
+const ChapterDownloadsDrawer = React.lazy(() => import("@/app/(main)/manga/_containers/chapter-downloads/chapter-downloads-drawer").then(m => ({ default: m.ChapterDownloadsDrawer })))
+const Announcements = React.lazy(() => import("../announcements").then(m => ({ default: m.Announcements })))
+const NakamaManager = React.lazy(() => import("../nakama/nakama-manager").then(m => ({ default: m.NakamaManager })))
+const NakamaWatchPartyChat = React.lazy(() => import("../nakama/nakama-watch-party-chat").then(m => ({ default: m.NakamaWatchPartyChat })))
+const NakamaWatchPartyChatProvider = React.lazy(() => import("../nakama/nakama-watch-party-chat").then(m => ({ default: m.NakamaWatchPartyChatProvider })))
 
 export const MainLayout = ({ children }: { children: React.ReactNode }) => {
     const serverStatus = useServerStatus()
@@ -53,40 +55,41 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
     return (
         <>
             <Loader />
+            <OfflineRouteGuard />
             <MangaPreferencesSync />
             <MangaSourceRefreshSync />
-            <ScanProgressBar />
-            <LibraryWatcher />
-            <ScannerModal />
-            <PlaylistListModal />
-            <GlobalPlaylistManager />
-            <ChapterDownloadsDrawer />
-            <PlaybackPlayPill />
-            <MediaPreviewModal />
-            <PlaybackManagerProgressTracking />
-            <ManualProgressTracking />
-            <IssueReport />
-            <ErrorExplainer />
-            <SeaCommand />
+            <TopIndefiniteLoader />
+            <RateLimitLoader />
 
-            <PluginManager />
-            {(__isElectronDesktop__) && (
-                <React.Suspense fallback={null}>
-                    {serverStatus?.settings?.mediaPlayer?.mpvPrismEnabled ? (
+            <React.Suspense fallback={null}>
+                <ScanProgressBar />
+                <LibraryWatcher />
+                <ScannerModal />
+                <PlaylistListModal />
+                <GlobalPlaylistManager />
+                <ChapterDownloadsDrawer />
+                <PlaybackPlayPill />
+                <MediaPreviewModal />
+                <PlaybackManagerProgressTracking />
+                <ManualProgressTracking />
+                <IssueReport />
+                <ErrorExplainer />
+                <SeaCommand />
+                <PluginManager />
+                {(__isElectronDesktop__) && (
+                    serverStatus?.settings?.mediaPlayer?.mpvPrismEnabled ? (
                         <MpvCoreLazyWrapper />
                     ) : (
                         <NativePlayerLazyWrapper />
-                    )}
-                </React.Suspense>
-            )}
-            <NakamaManager />
-            <NakamaWatchPartyChatProvider />
-            <NakamaWatchPartyChat />
-            <TopIndefiniteLoader />
-            <RateLimitLoader />
-            <Announcements />
-            <LibraryExplorerDrawer />
-            <PluginWebviewSlot slot="fixed" />
+                    )
+                )}
+                <NakamaManager />
+                <NakamaWatchPartyChatProvider />
+                <NakamaWatchPartyChat />
+                <Announcements />
+                <LibraryExplorerDrawer />
+                <PluginWebviewSlot slot="fixed" />
+            </React.Suspense>
 
             <AppSidebarProvider>
                 <AppLayout withSidebar sidebarSize="slim">
@@ -129,29 +132,24 @@ function Loader() {
     useAuthEventListeners()
 
     const serverStatus = useServerStatus()
+
+    if (serverStatus?.isOffline) {
+        return <LoadingOverlayWithLogo />
+    }
+
+    return null
+}
+
+function OfflineRouteGuard() {
+    const serverStatus = useServerStatus()
     const router = useRouter()
     const pathname = usePathname()
-
-    const [hasNavigated, setHasNavigated] = React.useState(false)
-
-    // dumb fix for duplicated player
-    const prevPathname = React.useRef(pathname)
-    React.useEffect(() => {
-        if (prevPathname.current !== pathname && pathname !== "/") {
-            setHasNavigated(true)
-        }
-        prevPathname.current = pathname
-    }, [pathname])
 
     React.useEffect(() => {
         if (!serverStatus?.isOffline && pathname.startsWith("/offline")) {
             router.push("/")
         }
-    }, [serverStatus?.isOffline, pathname])
-
-    if (serverStatus?.isOffline) {
-        return <LoadingOverlayWithLogo />
-    }
+    }, [serverStatus?.isOffline, pathname, router])
 
     return null
 }

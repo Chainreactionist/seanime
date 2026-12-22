@@ -10,6 +10,7 @@ import (
 	"seanime/internal/goja/goja_runtime"
 	"seanime/internal/plugin"
 	gojautil "seanime/internal/util/goja"
+	"sync"
 
 	"github.com/dop251/goja"
 	"github.com/dop251/goja/parser"
@@ -26,6 +27,8 @@ type gojaProviderBase struct {
 	store          *plugin.Store[string, any]
 	scheduler      *gojautil.Scheduler
 	wsEventManager events.WSEventManagerInterface
+	fetchesMu      sync.Mutex
+	fetches        []*goja_bindings.Fetch
 }
 
 func initializeProviderBase(
@@ -74,7 +77,10 @@ func initializeProviderBase(
 		providerBase.store.Bind(vm, providerBase.scheduler)
 		// Bind the shared bindings
 		ShareBinds(vm, logger, ext, wsEventManager)
-		goja_bindings.BindFetch(ext.ID, vm)
+		f := goja_bindings.BindFetch(ext.ID, vm)
+		providerBase.fetchesMu.Lock()
+		providerBase.fetches = append(providerBase.fetches, f)
+		providerBase.fetchesMu.Unlock()
 		gojautil.BindMutable(vm)
 		BindUserConfig(vm, ext, logger)
 		return vm
@@ -234,4 +240,15 @@ func (g *gojaProviderBase) PutVM(vm *goja.Runtime) {
 func (g *gojaProviderBase) ClearInterrupt() {
 	g.store.Stop()
 	g.scheduler.Stop()
+	g.fetchesMu.Lock()
+	for _, f := range g.fetches {
+		if f != nil {
+			f.Close()
+		}
+	}
+	g.fetches = nil
+	g.fetchesMu.Unlock()
+	if g.runtimeManager != nil {
+		g.runtimeManager.DeletePluginPool(g.ext.ID)
+	}
 }

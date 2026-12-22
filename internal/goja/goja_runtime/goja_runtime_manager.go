@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"runtime"
 	"seanime/internal/util/result"
-	"sync"
 	"sync/atomic"
 
 	"github.com/dop251/goja"
@@ -20,7 +19,7 @@ type Manager struct {
 }
 
 type Pool struct {
-	sp      sync.Pool
+	ch      chan *goja.Runtime
 	factory func() *goja.Runtime
 	logger  *zerolog.Logger
 	size    int32
@@ -68,21 +67,18 @@ func (m *Manager) DeletePluginPool(extID string) {
 		m.logger.Debug().Msgf("plugin: Interrupting all runtimes in pool for extension %s", extID)
 
 		interruptedCount := 0
+	drainLoop:
 		for {
 			// Get a runtime without using a context to avoid blocking
-			runtimeV := pool.sp.Get()
-			if runtimeV == nil {
-				break // No more runtimes in the pool or error occurred
+			select {
+			case rt := <-pool.ch:
+				if rt != nil {
+					rt.ClearInterrupt()
+					interruptedCount++
+				}
+			default:
+				break drainLoop
 			}
-
-			runtime, ok := runtimeV.(*goja.Runtime)
-			if !ok {
-				break
-			}
-
-			// Interrupt the runtime
-			runtime.ClearInterrupt()
-			interruptedCount++
 		}
 
 		m.logger.Debug().Msgf("plugin: Interrupted %d runtimes in pool for extension %s", interruptedCount, extID)
@@ -160,29 +156,20 @@ func (m *Manager) PrintBasePoolMetrics() {
 		Msg("goja runtime: Base VM Pool Metrics")
 }
 
-// newPool creates a new Pool using sync.Pool, pre-warming it with size items.
+// newPool creates a new Pool using a fixed-capacity buffered channel, pre-warming it with size items.
 func newPool(size int32, initFn func() *goja.Runtime, logger *zerolog.Logger) *Pool {
 	p := &Pool{
+		ch:      make(chan *goja.Runtime, size),
 		factory: initFn,
 		logger:  logger,
 		size:    size,
-	}
-
-	// p.sp.New = func() interface{} {
-	// 	runtime := initFn()
-	// 	p.metrics.created.Add(1)
-	// 	return runtime
-	// }
-
-	p.sp.New = func() any {
-		return nil
 	}
 
 	// Pre-warm the pool
 	logger.Trace().Int32("size", size).Msg("goja runtime: Pre-warming pool")
 	for i := int32(0); i < size; i++ {
 		r := initFn()
-		p.sp.Put(r)
+		p.ch <- r
 		p.metrics.prewarmed.Add(1)
 	}
 
@@ -191,21 +178,25 @@ func newPool(size int32, initFn func() *goja.Runtime, logger *zerolog.Logger) *P
 
 // Get retrieves a runtime from the pool or creates a new one. It respects the context for cancellation.
 func (p *Pool) Get(ctx context.Context) (*goja.Runtime, error) {
-	v := p.sp.Get()
-	if v == nil {
-		// If sync.Pool.New returned nil or context canceled, try factory manually.
-		select {
-		case <-ctx.Done():
-			p.metrics.timeouts.Add(1)
-			return nil, ctx.Err()
-		default:
+	select {
+	case r := <-p.ch:
+		if r != nil {
+			p.metrics.reused.Add(1)
+			return r, nil
 		}
-		runtime := p.factory()
-		p.metrics.created.Add(1)
-		return runtime, nil
+	default:
 	}
-	p.metrics.reused.Add(1)
-	return v.(*goja.Runtime), nil
+
+	select {
+	case <-ctx.Done():
+		p.metrics.timeouts.Add(1)
+		return nil, ctx.Err()
+	default:
+	}
+
+	rt := p.factory()
+	p.metrics.created.Add(1)
+	return rt, nil
 }
 
 // Put returns a runtime to the pool after clearing its interrupt.
@@ -214,7 +205,11 @@ func (p *Pool) Put(runtime *goja.Runtime) {
 		return
 	}
 	runtime.ClearInterrupt()
-	p.sp.Put(runtime)
+	select {
+	case p.ch <- runtime:
+	default:
+		// Pool is at capacity; discard excess runtime
+	}
 }
 
 // Stats returns pool metrics as a map.

@@ -13,7 +13,7 @@ import (
 type BaseModel struct {
 	ID        uint      `gorm:"primarykey" json:"id"`
 	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	UpdatedAt time.Time `gorm:"index" json:"updatedAt"`
 }
 
 type Token struct {
@@ -319,7 +319,7 @@ type AutoSelectProfile struct {
 type AutoDownloaderItem struct {
 	BaseModel
 	RuleID      uint      `gorm:"column:rule_id" json:"ruleId"`
-	MediaID     int       `gorm:"column:media_id" json:"mediaId"`
+	MediaID     int       `gorm:"column:media_id;index" json:"mediaId"`
 	Episode     int       `gorm:"column:episode" json:"episode"`
 	Link        string    `gorm:"column:link" json:"link"`
 	Hash        string    `gorm:"column:hash" json:"hash"`
@@ -511,7 +511,7 @@ type TorrentstreamSettings struct {
 // TorrentstreamHistory used by both torrent streaming and debrid streaming to store the last selected batch that was used for each media.
 type TorrentstreamHistory struct {
 	BaseModel
-	MediaId           int    `gorm:"column:media_id" json:"mediaId"`
+	MediaId           int    `gorm:"column:media_id;index" json:"mediaId"`
 	Torrent           []byte `gorm:"column:torrent" json:"torrent"`
 	BatchEpisodeFiles []byte `gorm:"column:batch_episode_files" json:"batchEpisodeFiles"`
 }
@@ -524,7 +524,7 @@ type MediaFiller struct {
 	BaseModel
 	Provider      string    `gorm:"column:provider" json:"provider"`
 	Slug          string    `gorm:"column:slug" json:"slug"`
-	MediaID       int       `gorm:"column:media_id" json:"mediaId"`
+	MediaID       int       `gorm:"column:media_id;index" json:"mediaId"`
 	LastFetchedAt time.Time `gorm:"column:last_fetched_at" json:"lastFetchedAt"`
 	Data          []byte    `gorm:"column:data" json:"data"`
 }
@@ -536,7 +536,7 @@ type MediaFiller struct {
 type MangaMapping struct {
 	BaseModel
 	Provider string `gorm:"column:provider" json:"provider"`
-	MediaID  int    `gorm:"column:media_id" json:"mediaId"`
+	MediaID  int    `gorm:"column:media_id;index" json:"mediaId"`
 	MangaID  string `gorm:"column:manga_id" json:"mangaId"` // ID from search result, used to fetch chapters
 }
 
@@ -555,7 +555,7 @@ type MangaChapterContainer struct {
 type OnlinestreamMapping struct {
 	BaseModel
 	Provider string `gorm:"column:provider" json:"provider"`
-	MediaID  int    `gorm:"column:media_id" json:"mediaId"`
+	MediaID  int    `gorm:"column:media_id;index" json:"mediaId"`
 	AnimeID  string `gorm:"column:anime_id" json:"anime_id"` // ID from search result, used to fetch episodes
 }
 
@@ -640,7 +640,7 @@ type DebridTorrentItem struct {
 	TorrentItemID string `gorm:"column:torrent_item_id" json:"torrentItemId"`
 	Destination   string `gorm:"column:destination" json:"destination"`
 	Provider      string `gorm:"column:provider" json:"provider"`
-	MediaId       int    `gorm:"column:media_id" json:"mediaId"`
+	MediaId       int    `gorm:"column:media_id;index" json:"mediaId"`
 }
 
 // DebridTransferHash persists the info hash a debrid provider transfer was created from.

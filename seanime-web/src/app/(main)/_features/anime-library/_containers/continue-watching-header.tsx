@@ -23,7 +23,7 @@ import { useAtom, useSetAtom } from "jotai/react"
 import { AnimatePresence, motion } from "motion/react"
 import React, { useEffect, useState } from "react"
 import { RiSignalTowerLine } from "react-icons/ri"
-import { useWindowScroll } from "react-use"
+import { useScrollThreshold } from "@/hooks/use-scroll-threshold"
 
 export const __continueWatching_hoveringHeaderAtom = atom(false)
 export const __continueWatching_currentEpisodeIndexAtom = atom(0)
@@ -346,15 +346,7 @@ function BannerImage({ episode, isTransitioning, shouldBlurBanner }: BannerImage
         && ts.libraryScreenBannerType === ThemeLibraryScreenBannerType.Custom) ? getAssetUrl(ts.libraryScreenCustomBannerImage) :
         episode?.baseAnime?.bannerImage || episode?.baseAnime?.coverImage?.extraLarge
 
-    const { y } = useWindowScroll()
-
-    const [dimmed, setDimmed] = useState(false)
-    useEffect(() => {
-        if (y > 100)
-            setDimmed(true)
-        else
-            setDimmed(false)
-    }, [(y > 100)])
+    const dimmed = useScrollThreshold(100)
 
     return (
         <div

@@ -180,20 +180,20 @@ function showMainWindow() {
         const { bounds, forceMaximize: fallbackMaximize } = getSafeMainWindowPlacement(mainWindow.getNormalBounds())
 
         if (wasMaximized) {
-            mainWindow.unmaximize()
-        }
-
-        const currentBounds = mainWindow.getBounds()
-        const targetBounds = { ...currentBounds, ...bounds }
-        if (currentBounds.x !== targetBounds.x
-            || currentBounds.y !== targetBounds.y
-            || currentBounds.width !== targetBounds.width
-            || currentBounds.height !== targetBounds.height) {
-            mainWindow.setBounds(targetBounds)
-        }
-
-        if (wasMaximized) {
-            mainWindow.maximize()
+            if (fallbackMaximize) {
+                mainWindow.unmaximize()
+                mainWindow.setBounds(bounds)
+                mainWindow.maximize()
+            }
+        } else {
+            const currentBounds = mainWindow.getBounds()
+            const targetBounds = { ...currentBounds, ...bounds }
+            if (currentBounds.x !== targetBounds.x
+                || currentBounds.y !== targetBounds.y
+                || currentBounds.width !== targetBounds.width
+                || currentBounds.height !== targetBounds.height) {
+                mainWindow.setBounds(targetBounds)
+            }
         }
 
         forceMaximize = forceMaximize || fallbackMaximize
@@ -249,7 +249,7 @@ function setupAppProtocol() {
     const webPath = path.join(app.getAppPath(), "web-denshi")
 
     if (!_isRsbuildFrontend) {
-        protocol.handle("app", (request: Request) => {
+        protocol.handle("app", async (request: Request) => {
             const requestUrl = new URL(request.url)
             let urlPath = requestUrl.pathname
 
@@ -271,15 +271,26 @@ function setupAppProtocol() {
                 filePath = path.join(webPath, "index.html")
             }
 
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-                return net.fetch(`file://${filePath}`)
-            }
-
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-                const indexPath = path.join(filePath, "index.html")
-                if (fs.existsSync(indexPath)) {
-                    return net.fetch(`file://${indexPath}`)
+            try {
+                const stat = await fs.promises.stat(filePath)
+                if (stat.isFile()) {
+                    return net.fetch(`file://${filePath}`)
                 }
+                if (stat.isDirectory()) {
+                    const indexPath = path.join(filePath, "index.html")
+                    try {
+                        const indexStat = await fs.promises.stat(indexPath)
+                        if (indexStat.isFile()) {
+                            return net.fetch(`file://${indexPath}`)
+                        }
+                    }
+                    catch {
+                        // fall through to root index.html
+                    }
+                }
+            }
+            catch {
+                // fall through to root index.html
             }
 
             // fallback to root index.html
@@ -288,12 +299,31 @@ function setupAppProtocol() {
             return net.fetch(`file://${fallbackPath}`)
         })
     } else {
+        const appAssetFileCache = new Map<string, boolean>()
+
+        async function isExistingFile(filePath: string): Promise<boolean> {
+            const cached = appAssetFileCache.get(filePath)
+            if (cached !== undefined) {
+                return cached
+            }
+            try {
+                const stat = await fs.promises.stat(filePath)
+                const isFile = stat.isFile()
+                appAssetFileCache.set(filePath, isFile)
+                return isFile
+            }
+            catch {
+                appAssetFileCache.set(filePath, false)
+                return false
+            }
+        }
+
         protocol.handle("app", async (request: Request) => {
             const requestUrl = new URL(request.url)
             const urlPath = requestUrl.pathname
-            let filePath = path.join(webPath, urlPath)
+            const filePath = path.join(webPath, urlPath)
 
-            if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+            if (await isExistingFile(filePath)) {
                 const response = await net.fetch(`file://${filePath}`)
                 const newHeaders = new Headers(response.headers)
                 newHeaders.set("Cross-Origin-Opener-Policy", "same-origin")
@@ -414,6 +444,7 @@ let serverProcess: import("node:child_process").ChildProcess | null = null
 let isShutdown = false
 let serverStarted = false
 let mainWindowStartupReady = false
+let onRendererReadyCallback: (() => void) | null = null
 let updateDownloaded = false
 let serverRestartPromise: Promise<void> | null = null
 
@@ -556,22 +587,86 @@ function createTray() {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 async function launchSeanimeServer(isRestart: boolean): Promise<void> {
+    // TEST ONLY: Check for -no-binary flag
+    if (process.argv.includes("-no-binary")) {
+        logger.server.warn("Skipping launch because -no-binary is set")
+        serverStarted = true // Assume server is "started" for UI flow
+        if (mainWindow && !mainWindow.isDestroyed() && !denshiSettings.openInBackground) {
+            showMainWindow()
+        }
+        if (splashScreen && !splashScreen.isDestroyed()) {
+            splashScreen.close()
+            splashScreen = null
+        }
+        return
+    }
+
+    // Determine the correct binary to use based on platform and architecture
+    let binaryName = ""
+    if (process.platform === "win32") {
+        binaryName = "seanime-server-windows.exe"
+    } else if (process.platform === "darwin") {
+        const arch = process.arch === "arm64" ? "arm64" : "amd64"
+        binaryName = `seanime-server-darwin-${arch}`
+    } else if (process.platform === "linux") {
+        const arch = process.arch === "arm64" ? "arm64" : "amd64"
+        binaryName = `seanime-server-linux-${arch}`
+    }
+
+    let binaryPath: string
+
+    if (_development) {
+        // In development, look for binaries in the project directory
+        binaryPath = path.join(app.getAppPath(), "binaries", binaryName)
+    } else {
+        // In production, use the resources path
+        binaryPath = path.join(process.resourcesPath, "binaries", binaryName)
+    }
+
+    logStartupEvent("Using binary", `${binaryPath} (${process.arch})`)
+    logStartupEvent("Resources path", process.resourcesPath)
+
+    // Check if binary exists and is executable (async)
+    let binaryStat: fs.Stats
+    try {
+        binaryStat = await fs.promises.stat(binaryPath)
+    }
+    catch {
+        const error = new Error(`Server binary not found at ${binaryPath}`)
+        logger.server.error("Server binary not found", binaryPath)
+        throw error
+    }
+
+    // Make binary executable only if needed (for macOS/Linux)
+    if (process.platform !== "win32" && (binaryStat.mode & 0o111) === 0) {
+        try {
+            await fs.promises.chmod(binaryPath, 0o755)
+        }
+        catch (error) {
+            logger.server.error("Failed to make binary executable", formatError(error))
+        }
+    }
+
     return new Promise<void>((resolve, reject) => {
         let startupResolved = false
         let startupPollInterval: NodeJS.Timeout | null = null
         let waitingForRenderer = false
+        let serverReadyForFinalize = false
 
         function clearStartupProbe() {
             if (startupPollInterval) {
                 clearInterval(startupPollInterval)
                 startupPollInterval = null
             }
+            onRendererReadyCallback = null
         }
 
         function checkFinalizeStartup(source: string) {
             if (startupResolved) {
                 return
             }
+
+            serverReadyForFinalize = true
 
             if (!mainWindowStartupReady) {
                 if (!waitingForRenderer) {
@@ -594,23 +689,19 @@ async function launchSeanimeServer(isRestart: boolean): Promise<void> {
 
             logger.server.info("Startup finalized", { source, isRestart })
             serverStarted = true
-            setTimeout(() => {
-                if (splashScreen && !splashScreen.isDestroyed()) {
-                    splashScreen.close()
-                    splashScreen = null
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                if (denshiSettings.openInBackground) {
+                    // Don't maximize or show
+                    logger.window.info("Opened in background")
+                } else {
+                    showMainWindow()
                 }
-                setTimeout(() => {
-                    if (mainWindow && !mainWindow.isDestroyed()) {
-                        if (denshiSettings.openInBackground) {
-                            // Don't maximize or show
-                            logger.window.info("Opened in background")
-                        } else {
-                            showMainWindow()
-                        }
-                    }
-                }, 1000)
-                resolve()
-            }, 2000)
+            }
+            if (splashScreen && !splashScreen.isDestroyed()) {
+                splashScreen.close()
+                splashScreen = null
+            }
+            resolve()
         }
 
         async function probeServerStartup() {
@@ -623,60 +714,11 @@ async function launchSeanimeServer(isRestart: boolean): Promise<void> {
             }
         }
 
-        // TEST ONLY: Check for -no-binary flag
-        if (process.argv.includes("-no-binary")) {
-            logger.server.warn("Skipping launch because -no-binary is set")
-            serverStarted = true // Assume server is "started" for UI flow
-            // Resolve immediately to bypass server spawning
-            if (splashScreen && !splashScreen.isDestroyed()) {
-                splashScreen.close()
-                splashScreen = null
-            }
-            if (mainWindow && !mainWindow.isDestroyed() && !denshiSettings.openInBackground) {
-                showMainWindow()
-            }
-            return resolve()
-        }
-
-        // Determine the correct binary to use based on platform and architecture
-        let binaryName = ""
-        if (process.platform === "win32") {
-            binaryName = "seanime-server-windows.exe"
-        } else if (process.platform === "darwin") {
-            const arch = process.arch === "arm64" ? "arm64" : "amd64"
-            binaryName = `seanime-server-darwin-${arch}`
-        } else if (process.platform === "linux") {
-            const arch = process.arch === "arm64" ? "arm64" : "amd64"
-            binaryName = `seanime-server-linux-${arch}`
-        }
-
-        let binaryPath: string
-
-        if (_development) {
-            // In development, look for binaries in the project directory
-            binaryPath = path.join(app.getAppPath(), "binaries", binaryName)
-        } else {
-            // In production, use the resources path
-            binaryPath = path.join(process.resourcesPath, "binaries", binaryName)
-        }
-
-        logStartupEvent("Using binary", `${binaryPath} (${process.arch})`)
-        logStartupEvent("Resources path", process.resourcesPath)
-
-        // Check if binary exists and is executable
-        if (!fs.existsSync(binaryPath)) {
-            const error = new Error(`Server binary not found at ${binaryPath}`)
-            logger.server.error("Server binary not found", binaryPath)
-            return reject(error)
-        }
-
-        // Make binary executable (for macOS/Linux)
-        if (process.platform !== "win32") {
-            try {
-                fs.chmodSync(binaryPath, "755")
-            }
-            catch (error) {
-                logger.server.error("Failed to make binary executable", formatError(error))
+        onRendererReadyCallback = () => {
+            if (serverReadyForFinalize) {
+                checkFinalizeStartup("renderer ready")
+            } else {
+                void probeServerStartup()
             }
         }
 
@@ -718,7 +760,7 @@ async function launchSeanimeServer(isRestart: boolean): Promise<void> {
 
         startupPollInterval = setInterval(() => {
             void probeServerStartup()
-        }, 500)
+        }, 100)
         void probeServerStartup()
 
         if (proc.stdout) {
@@ -763,15 +805,12 @@ async function launchSeanimeServer(isRestart: boolean): Promise<void> {
                     mainWindow = null
                 }
 
-                // show crash screen
-                if (crashScreen && !crashScreen.isDestroyed()) {
-                    crashScreen.show()
-                    crashScreen.webContents.send("crash", `Seanime server process terminated with status: ${code}. Closing in 10 seconds.`)
+                // show crash screen lazily
+                showCrashScreen(`Seanime server process terminated with status: ${code}. Closing in 10 seconds.`)
 
-                    setTimeout(() => {
-                        app.exit(1)
-                    }, 10000)
-                }
+                setTimeout(() => {
+                    app.exit(1)
+                }, 10000)
             }
         })
 
@@ -889,7 +928,6 @@ function createMainWindow() {
             webSecurity: true,
             allowRunningInsecureContent: true,
             enableBlinkFeatures: "FontAccess, AudioVideoTracks",
-            backgroundThrottling: false,
             webviewTag: true,
         },
     }
@@ -960,16 +998,12 @@ function createMainWindow() {
 
     win.webContents.on("render-process-gone", (event: Electron.Event, details: Electron.RenderProcessGoneDetails) => {
         logger.window.error("Renderer process gone", details)
-        if (crashScreen && !crashScreen.isDestroyed()) {
-            crashScreen.show()
-            crashScreen.webContents.send(
-                "crash",
-                `The desktop window stopped unexpectedly (${details.reason || "unknown reason"}${typeof details.exitCode === "number"
-                    ? `, exit code ${details.exitCode}`
-                    : ""}). The background server may still be running.`,
-                { isRendererCrash: true },
-            )
-        }
+        showCrashScreen(
+            `The desktop window stopped unexpectedly (${details.reason || "unknown reason"}${typeof details.exitCode === "number"
+                ? `, exit code ${details.exitCode}`
+                : ""}). The background server may still be running.`,
+            { isRendererCrash: true },
+        )
     })
 
     win.webContents.on("will-attach-webview", (event: Electron.Event, webPreferences: Electron.WebPreferences, params: any) => {
@@ -1109,6 +1143,35 @@ function createCrashScreen() {
     }
 }
 
+function showCrashScreen(message: string, options?: Record<string, unknown>) {
+    if (!crashScreen || crashScreen.isDestroyed()) {
+        createCrashScreen()
+    }
+
+    const win = crashScreen
+    if (!win || win.isDestroyed()) {
+        return
+    }
+
+    const deliver = () => {
+        if (win.isDestroyed()) {
+            return
+        }
+        win.show()
+        if (options !== undefined) {
+            win.webContents.send("crash", message, options)
+        } else {
+            win.webContents.send("crash", message)
+        }
+    }
+
+    if (win.webContents.isLoading()) {
+        win.webContents.once("did-finish-load", deliver)
+    } else {
+        deliver()
+    }
+}
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Exit
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1192,54 +1255,56 @@ app.whenReady().then(async () => {
 
     prepareMpvCore(mpvCoreSettings)
 
-    try {
-        await initializeMpvCore()
-    }
-    catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        logger.app.error("Failed to initialize MpvCore", formatError(error))
-        dialog.showErrorBox("Aniwatch could not start MpvCore", message)
-        app.quit()
-        return
-    }
     if (_development) {
         denshiSettings.openInBackground = false
     }
     logger.settings.info("Loaded", denshiSettings)
 
-    let currentUpdateChannel = denshiSettings.updateChannel
-    const { ok, fallback } = await fetchGithubStatus()
-    // if github is down, use fallback channel
-    if (!ok) {
-        currentUpdateChannel = fallback
-    }
-
-    const updateConfig = {
-        provider: "generic" as const,
-        url: DEFAULT_UPDATE_FEED_URL,
-        channel: "latest",
-        allowPrerelease: false,
-        verifyUpdateCodeSignature: false,
-    }
-
-    if (currentUpdateChannel === "seanime_nightly") {
-        updateConfig.url = "https://seanime.app/api/updates/nightly/"
-        updateConfig.allowPrerelease = true
-    } else if (currentUpdateChannel === "seanime") {
-        updateConfig.url = "https://seanime.app/api/updates/stable/"
-        updateConfig.allowPrerelease = false
-    }
-
-    updateConfig.url = normalizeUpdateFeedURL(updateConfig.url, DEFAULT_UPDATE_FEED_URL)
-
-    if (process.env.UPDATES_URL) {
-        updateConfig.url = normalizeUpdateFeedURL(process.env.UPDATES_URL, updateConfig.url)
-    }
-
-    autoUpdater.setFeedURL(updateConfig as any)
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = false
     autoUpdater.disableWebInstaller = true
+
+    let autoUpdaterConfigPromise: Promise<void> | null = null
+    function configureAutoUpdater(): Promise<void> {
+        if (!autoUpdaterConfigPromise) {
+            autoUpdaterConfigPromise = (async () => {
+                let currentUpdateChannel = denshiSettings.updateChannel
+                const { ok, fallback } = await fetchGithubStatus()
+                // if github is down, use fallback channel
+                if (!ok) {
+                    currentUpdateChannel = fallback
+                }
+
+                const updateConfig = {
+                    provider: "generic" as const,
+                    url: DEFAULT_UPDATE_FEED_URL,
+                    channel: "latest",
+                    allowPrerelease: false,
+                    verifyUpdateCodeSignature: false,
+                }
+
+                if (currentUpdateChannel === "seanime_nightly") {
+                    updateConfig.url = "https://seanime.app/api/updates/nightly/"
+                    updateConfig.allowPrerelease = true
+                } else if (currentUpdateChannel === "seanime") {
+                    updateConfig.url = "https://seanime.app/api/updates/stable/"
+                    updateConfig.allowPrerelease = false
+                }
+
+                updateConfig.url = normalizeUpdateFeedURL(updateConfig.url, DEFAULT_UPDATE_FEED_URL)
+
+                if (process.env.UPDATES_URL) {
+                    updateConfig.url = normalizeUpdateFeedURL(process.env.UPDATES_URL, updateConfig.url)
+                }
+
+                autoUpdater.setFeedURL(updateConfig as any)
+            })().catch((error) => {
+                autoUpdaterConfigPromise = null
+                throw error
+            })
+        }
+        return autoUpdaterConfigPromise
+    }
 
     if (!_development && (process.platform === "darwin" || process.platform === "win32")) {
         app.setLoginItemSettings({
@@ -1257,12 +1322,14 @@ app.whenReady().then(async () => {
 
         mainWindowStartupReady = true
         logStartupEvent("RENDERER READY", "main window committed first frame")
+        onRendererReadyCallback?.()
     })
 
     // Setup IPC handlers for update functions
     ipcMain.handle("check-for-updates", async () => {
         try {
             logger.updater.info("Manual update check requested")
+            await configureAutoUpdater()
             const result = await autoUpdater.checkForUpdates()
             return {
                 updateAvailable: !!result?.updateInfo,
@@ -1295,38 +1362,55 @@ app.whenReady().then(async () => {
     setupAppProtocol()
     startLocalServer()
 
-    // Create windows
-    createMainWindow()
+    // Start MpvCore initialization in parallel with window creation and Go server launch
+    const mpvCorePromise = initializeMpvCore().catch((error) => {
+        const message = error instanceof Error ? error.message : String(error)
+        logger.app.error("Failed to initialize MpvCore", formatError(error))
+        dialog.showErrorBox("Aniwatch could not start MpvCore", message)
+        app.quit()
+        throw error
+    })
+
+    // Create windows (crashScreen is created lazily on demand)
     createSplashScreen()
-    createCrashScreen()
+    createMainWindow()
 
     // Create tray
     createTray()
 
-    // Launch server
-    try {
-        logStartupEvent("Attempting to launch server")
-        await launchSeanimeServer(false)
-        logStartupEvent("Server launched successfully")
-        // Check for updates only after server launch and main window setup is successful
-        autoUpdater.checkForUpdates()
-    }
-    catch (error) {
-        logger.startup.error("Server launch failed", formatError(error))
-        if (splashScreen && !splashScreen.isDestroyed()) {
-            splashScreen.close()
-            splashScreen = null
+    // Launch server in parallel with MpvCore and renderer startup
+    const serverLaunchPromise = (async () => {
+        try {
+            logStartupEvent("Attempting to launch server")
+            await launchSeanimeServer(false)
+            logStartupEvent("Server launched successfully")
         }
+        catch (error) {
+            logger.startup.error("Server launch failed", formatError(error))
+            if (splashScreen && !splashScreen.isDestroyed()) {
+                splashScreen.close()
+                splashScreen = null
+            }
 
-        if (crashScreen && !crashScreen.isDestroyed()) {
-            crashScreen.show()
-            crashScreen.webContents.send("crash", `The server failed to start: ${error}. Closing in 10 seconds.`)
+            showCrashScreen(`The server failed to start: ${error}. Closing in 10 seconds.`)
 
             setTimeout(() => {
                 logger.app.error("Exiting because server startup failed")
                 app.exit(1)
             }, 10000)
+            throw error
         }
+    })()
+
+    try {
+        await Promise.all([mpvCorePromise, serverLaunchPromise])
+        // Defer GitHub status check and update feed configuration until after startup completes
+        void configureAutoUpdater().then(() => autoUpdater.checkForUpdates()).catch((error) => {
+            logger.updater.error("Deferred update check failed", formatError(error))
+        })
+    }
+    catch {
+        // Error already logged and handled by mpvCorePromise or serverLaunchPromise
     }
 
     function registerIpcHandlers() {

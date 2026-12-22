@@ -1,6 +1,7 @@
 package events
 
 import (
+	"encoding/json"
 	"os"
 	"seanime/internal/util"
 	"seanime/internal/util/result"
@@ -11,6 +12,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog"
 )
+
+const wsWriteDeadline = 10 * time.Second
 
 type WSEventManagerInterface interface {
 	SendEvent(t string, payload interface{})
@@ -60,7 +63,7 @@ type (
 		Conns                              []*WSConn
 		Logger                             *zerolog.Logger
 		hasHadConnection                   bool
-		mu                                 sync.Mutex
+		mu                                 sync.RWMutex
 		eventMu                            sync.RWMutex
 		clientEventSubscribers             *result.Map[string, *ClientEventSubscriber]
 		clientNativePlayerEventSubscribers *result.Map[string, *ClientEventSubscriber]
@@ -80,6 +83,7 @@ type (
 		ID       string
 		Platform string
 		Conn     *websocket.Conn
+		writeMu  sync.Mutex
 	}
 
 	WSEvent struct {
@@ -124,7 +128,11 @@ func (m *WSEventManager) ExitIfNoConnsAsDesktopSidecar() {
 
 		for range ticker.C {
 			// Check WebSocket connection status
-			if len(m.Conns) == 0 && m.hasHadConnection {
+			m.mu.RLock()
+			noConns := len(m.Conns) == 0 && m.hasHadConnection
+			m.mu.RUnlock()
+
+			if noConns {
 				// If not connected and first detection of connection loss
 				if connectionLostTime.IsZero() {
 					m.Logger.Warn().Msg("ws: No connection detected. Starting countdown...")
@@ -150,6 +158,9 @@ func (m *WSEventManager) AddConn(id string, conn *websocket.Conn, platform ...st
 		clientPlatform = platform[0]
 	}
 
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.hasHadConnection = true
 	m.Conns = append(m.Conns, &WSConn{
 		ID:       id,
@@ -159,6 +170,9 @@ func (m *WSEventManager) AddConn(id string, conn *websocket.Conn, platform ...st
 }
 
 func (m *WSEventManager) RemoveConn(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	for i, conn := range m.Conns {
 		if conn.ID == id {
 			m.Conns = append(m.Conns[:i], m.Conns[i+1:]...)
@@ -167,79 +181,108 @@ func (m *WSEventManager) RemoveConn(id string) {
 	}
 }
 
+func writeWSMessage(conn *WSConn, messageType int, data []byte) error {
+	conn.writeMu.Lock()
+	defer conn.writeMu.Unlock()
+
+	_ = conn.Conn.SetWriteDeadline(time.Now().Add(wsWriteDeadline))
+	return conn.Conn.WriteMessage(messageType, data)
+}
+
 // SendEvent sends a websocket event to the client.
 func (m *WSEventManager) SendEvent(t string, payload interface{}) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	// If there's no connection, do nothing
-	//if m.Conn == nil {
-	//	return
-	//}
-
 	if t != PlaybackManagerProgressPlaybackState && payload == nil {
 		m.Logger.Trace().Str("type", t).Msg("ws: Sending message")
 	}
 
-	for _, conn := range m.Conns {
-		err := conn.Conn.WriteJSON(WSEvent{
-			Type:    t,
-			Payload: payload,
-		})
-		if err != nil {
-			// Note: NaN error coming from [progress_tracking.go]
-			//m.Logger.Err(err).Msg("ws: Failed to send message")
-		}
-		//m.Logger.Trace().Str("type", t).Msg("ws: Sent message")
+	m.mu.RLock()
+	if len(m.Conns) == 0 {
+		m.mu.RUnlock()
+		return
+	}
+	conns := make([]*WSConn, len(m.Conns))
+	copy(conns, m.Conns)
+	m.mu.RUnlock()
+
+	data, err := json.Marshal(WSEvent{
+		Type:    t,
+		Payload: payload,
+	})
+	if err != nil {
+		return
 	}
 
-	//err := m.Conn.WriteJSON(WSEvent{
-	//	Type:    t,
-	//	Payload: payload,
-	//})
-	//if err != nil {
-	//	m.Logger.Err(err).Msg("ws: Failed to send message")
-	//}
-	//m.Logger.Trace().Str("type", t).Msg("ws: Sent message")
+	for _, conn := range conns {
+		if conn == nil || conn.Conn == nil {
+			continue
+		}
+		_ = writeWSMessage(conn, websocket.TextMessage, data)
+	}
 }
 
 // SendEventTo sends a websocket event to the specified client.
 func (m *WSEventManager) SendEventTo(clientId string, t string, payload interface{}, noLog ...bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
+	m.mu.RLock()
+	var targets []*WSConn
 	for _, conn := range m.Conns {
-		if conn.ID == clientId {
-			if t != "pong" {
-				if len(noLog) == 0 || !noLog[0] {
-					truncated := spew.Sprint(payload)
-					if len(truncated) > 500 {
-						truncated = truncated[:500] + "..."
-					}
-					m.Logger.Trace().Str("to", clientId).Str("type", t).Str("payload", truncated).Msg("ws: Sending message")
-				}
-			}
-			_ = conn.Conn.WriteJSON(WSEvent{
-				Type:    t,
-				Payload: payload,
-			})
+		if conn != nil && conn.ID == clientId {
+			targets = append(targets, conn)
 		}
+	}
+	m.mu.RUnlock()
+
+	if len(targets) == 0 {
+		return
+	}
+
+	if t != "pong" && m.Logger.Trace().Enabled() {
+		if len(noLog) == 0 || !noLog[0] {
+			truncated := spew.Sprint(payload)
+			if len(truncated) > 500 {
+				truncated = truncated[:500] + "..."
+			}
+			m.Logger.Trace().Str("to", clientId).Str("type", t).Str("payload", truncated).Msg("ws: Sending message")
+		}
+	}
+
+	data, err := json.Marshal(WSEvent{
+		Type:    t,
+		Payload: payload,
+	})
+	if err != nil {
+		return
+	}
+
+	for _, conn := range targets {
+		if conn.Conn == nil {
+			continue
+		}
+		_ = writeWSMessage(conn, websocket.TextMessage, data)
 	}
 }
 
 func (m *WSEventManager) SendStringTo(clientId string, s string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
+	m.mu.RLock()
+	var targets []*WSConn
 	for _, conn := range m.Conns {
-		if conn.ID == clientId {
-			_ = conn.Conn.WriteMessage(websocket.TextMessage, []byte(s))
+		if conn != nil && conn.ID == clientId {
+			targets = append(targets, conn)
 		}
+	}
+	m.mu.RUnlock()
+
+	data := []byte(s)
+	for _, conn := range targets {
+		if conn.Conn == nil {
+			continue
+		}
+		_ = writeWSMessage(conn, websocket.TextMessage, data)
 	}
 }
 
 func (m *WSEventManager) GetClientIds() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
 	ret := make([]string, 0, len(m.Conns))
 	for _, conn := range m.Conns {
@@ -253,8 +296,8 @@ func (m *WSEventManager) GetClientIds() []string {
 }
 
 func (m *WSEventManager) GetClientPlatform(clientId string) string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
 	for _, conn := range m.Conns {
 		if conn == nil || conn.ID != clientId {

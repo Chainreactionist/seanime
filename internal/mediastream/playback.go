@@ -134,16 +134,19 @@ func (p *PlaybackManager) newMediaContainer(filepath string, streamType StreamTy
 		return nil, err
 	}
 
-	p.logger.Debug().Msg("mediastream: Extracted media info, extracting attachments")
+	p.logger.Debug().Msg("mediastream: Extracted media info, extracting attachments asynchronously")
 
-	// Extract the attachments from the file.
-	err = videofile.ExtractAttachment(p.repository.settings.MustGet().FfmpegPath, filepath, hash, ret.MediaInfo, p.repository.cacheDir, p.logger)
-	if err != nil {
-		p.logger.Error().Err(err).Msg("mediastream: Failed to extract attachments")
-		return nil, err
-	}
-
-	p.logger.Debug().Msg("mediastream: Extracted attachments")
+	// Extract the attachments from the file asynchronously so playback can start immediately.
+	ffmpegPath := p.repository.settings.MustGet().FfmpegPath
+	cacheDir := p.repository.cacheDir
+	mediaInfo := ret.MediaInfo
+	go func() {
+		if extractErr := videofile.ExtractAttachment(ffmpegPath, filepath, hash, mediaInfo, cacheDir, p.logger); extractErr != nil {
+			p.logger.Error().Err(extractErr).Str("hash", hash).Msg("mediastream: Failed to extract attachments")
+			return
+		}
+		p.logger.Debug().Str("hash", hash).Msg("mediastream: Extracted attachments")
+	}()
 
 	streamUrl := ""
 	switch streamType {

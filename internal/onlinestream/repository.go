@@ -15,6 +15,7 @@ import (
 	"seanime/internal/util/filecache"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -144,8 +145,6 @@ func (r *Repository) EmptyCache(mediaId int) error {
 	_ = r.fileCacher.RemoveAllBy(func(filename string) bool {
 		return strings.HasPrefix(filename, "onlinestream_") && strings.Contains(filename, strconv.Itoa(mediaId))
 	})
-	// clear all stores
-	_ = r.fileCacher.Clear()
 	return nil
 }
 
@@ -157,30 +156,40 @@ func (r *Repository) GetMediaEpisodes(provider string, media *anilist.BaseAnime,
 	}
 
 	// +---------------------+
-	// |       Animap        |
+	// |  Animap & Provider  |
 	// +---------------------+
 
-	//animeMetadata, err := r.metadataProvider.GetAnimeMetadata(metadata.AnilistPlatform, mId)
-	//	//foundAnimeMetadata := err == nil && animeMetadata != nil
-	//aw := r.metadataProvider.GetAnimeMetadataWrapper(media, animeMetadata)
+	// Fetch episode metadata and provider episode list concurrently
+	var (
+		episodeCollection *anime.EpisodeCollection
+		epCollErr         error
+		ec                *episodeContainer
+		ecErr             error
+		wg                sync.WaitGroup
+	)
 
-	episodeCollection, err := anime.NewEpisodeCollection(anime.NewEpisodeCollectionOptions{
-		AnimeMetadata:       nil,
-		Media:               media,
-		MetadataProviderRef: r.metadataProviderRef,
-		Logger:              r.logger,
-	})
-	foundEpisodeCollection := err == nil && episodeCollection != nil
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		episodeCollection, epCollErr = anime.NewEpisodeCollection(anime.NewEpisodeCollectionOptions{
+			AnimeMetadata:       nil,
+			Media:               media,
+			MetadataProviderRef: r.metadataProviderRef,
+			Logger:              r.logger,
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		// Fetch the episode list from the provider
+		// "from" and "to" are set to 0 in order not to fetch episode servers
+		ec, ecErr = r.getEpisodeContainer(provider, media, 0, 0, dubbed, media.GetStartYearSafe(), false)
+	}()
+	wg.Wait()
 
-	// +---------------------+
-	// |    Episode list     |
-	// +---------------------+
+	foundEpisodeCollection := epCollErr == nil && episodeCollection != nil
 
-	// Fetch the episode list from the provider
-	// "from" and "to" are set to 0 in order not to fetch episode servers
-	ec, err := r.getEpisodeContainer(provider, media, 0, 0, dubbed, media.GetStartYearSafe(), false)
-	if err != nil {
-		return nil, err
+	if ecErr != nil {
+		return nil, ecErr
 	}
 
 	for _, episodeDetails := range ec.ProviderEpisodeList {

@@ -24,7 +24,6 @@ export function setupChromiumFlags() {
         "ColorProviderRedirection",
         "WebContentsForceDarkMode",
         "HardwareMediaKeyHandling",
-        "CalculateNativeWinOcclusion",
     ].join(","))
 
     app.commandLine.appendSwitch("enable-zero-copy")
@@ -45,9 +44,6 @@ export function setupChromiumFlags() {
     app.commandLine.appendSwitch("enable-gpu-rasterization")
     app.commandLine.appendSwitch("enable-oop-rasterization")
 
-    app.commandLine.appendSwitch("disable-background-timer-throttling")
-    app.commandLine.appendSwitch("disable-backgrounding-occluded-windows")
-    app.commandLine.appendSwitch("disable-renderer-backgrounding")
     app.commandLine.appendSwitch("disable-background-media-suspend")
 
     app.commandLine.appendSwitch("double-buffer-compositing")

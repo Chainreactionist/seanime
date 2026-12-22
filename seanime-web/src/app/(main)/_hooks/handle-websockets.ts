@@ -1,12 +1,12 @@
 import { serverAuthTokenAtom } from "@/app/(main)/_atoms/server-status.atoms"
-import { WebSocketContext } from "@/app/(main)/_atoms/websocket.atoms"
+import { subscribeWebSocketMessage, WebSocketContext } from "@/app/(main)/_atoms/websocket.atoms"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { websocketConnectedAtom } from "@/app/websocket-provider"
 import { logger } from "@/lib/helpers/debug"
 import { SeaWebsocketEvent, SeaWebsocketPluginEvent } from "@/lib/server/queries.types"
 import { WSEvents } from "@/lib/server/ws-events"
 import { useAtom, useAtomValue } from "jotai"
-import { useContext, useEffect, useRef } from "react"
+import React, { useContext, useEffect, useRef } from "react"
 import useUpdateEffect from "react-use/lib/useUpdateEffect"
 
 export function useWebsocketSender() {
@@ -282,35 +282,25 @@ export type WebSocketMessageListener<TData> = {
 }
 
 export function useWebsocketMessageListener<TData = unknown>({ type, onMessage, deps }: WebSocketMessageListener<TData> & { deps?: any[] }) {
-    const socket = useContext(WebSocketContext)
     const status = useServerStatus()
     const password = useAtomValue(serverAuthTokenAtom)
 
+    const onMessageRef = React.useRef(onMessage)
+    onMessageRef.current = onMessage
+
+    const isUnauthenticatedRef = React.useRef(false)
+    isUnauthenticatedRef.current = Boolean(status?.serverHasPassword && !password)
+
     useEffect(() => {
-        if (socket) {
-            const messageHandler = (event: MessageEvent) => {
-                if (status?.serverHasPassword && !password) {
-                    logger("Websocket").warning("Unauthenticated, skipping message")
-                    return
-                }
-                try {
-                    const parsed = JSON.parse(event.data) as SeaWebsocketEvent<TData>
-                    if (!!parsed.type && parsed.type === type) {
-                        onMessage(parsed.payload)
-                    }
-                }
-                catch (e) {
-                    logger("Websocket").error("Error parsing message", e)
-                }
+        if (!type) return
+        return subscribeWebSocketMessage(type, (payload: TData) => {
+            if (isUnauthenticatedRef.current) {
+                logger("Websocket").warning("Unauthenticated, skipping message")
+                return
             }
-
-            socket.addEventListener("message", messageHandler)
-
-            return () => {
-                socket.removeEventListener("message", messageHandler)
-            }
-        }
-    }, [socket, onMessage, ...(deps ?? [])])
+            onMessageRef.current(payload)
+        })
+    }, [type, ...(deps ?? [])])
 
     return null
 }
@@ -322,52 +312,34 @@ export type WebSocketPluginMessageListener<TData> = {
 }
 
 export function useWebsocketPluginMessageListener<TData = unknown>({ type, extensionId, onMessage }: WebSocketPluginMessageListener<TData>) {
-    const socket = useContext(WebSocketContext)
+    const onMessageRef = React.useRef(onMessage)
+    onMessageRef.current = onMessage
 
     useEffect(() => {
-        if (socket) {
-            const messageHandler = (event: MessageEvent) => {
-                try {
-                    const parsed = JSON.parse(event.data) as SeaWebsocketEvent<TData>
-                    if (!!parsed.type && parsed.type === "plugin") {
-                        const message = parsed.payload as SeaWebsocketPluginEvent<TData>
+        return subscribeWebSocketMessage("plugin", (message: SeaWebsocketPluginEvent<TData>) => {
+            if (!message) return
 
+            // Handle batch events
+            if (message.type === "plugin:batch-events" && message.payload && (message.payload as any).events) {
+                const batchPayload = message.payload as any
+                const events = batchPayload.events || []
 
-                        // Handle batch events
-                        if (message.type === "plugin:batch-events" && message.payload && (message.payload as any).events) {
-                            // Extract and process each event in the batch
-                            const batchPayload = message.payload as any
-                            const events = batchPayload.events || []
-
-                            // Process each event in the batch
-                            for (const event of events) {
-                                if (event.type === type &&
-                                    (!extensionId || extensionId === event.extensionId || extensionId === "")) {
-                                    onMessage(event.payload as TData, event.extensionId)
-                                }
-                            }
-                            return
-                        }
-
-                        // Handle regular events
-                        if (message.type === type &&
-                            (!extensionId || extensionId === message.extensionId || extensionId === "")) {
-                            onMessage(message.payload as TData, message.extensionId)
-                        }
+                for (const event of events) {
+                    if (event.type === type &&
+                        (!extensionId || extensionId === event.extensionId || extensionId === "")) {
+                        onMessageRef.current(event.payload as TData, event.extensionId)
                     }
                 }
-                catch (e) {
-                    logger("Websocket").error("Error parsing plugin message", e)
-                }
+                return
             }
 
-            socket.addEventListener("message", messageHandler)
-
-            return () => {
-                socket.removeEventListener("message", messageHandler)
+            // Handle regular events
+            if (message.type === type &&
+                (!extensionId || extensionId === message.extensionId || extensionId === "")) {
+                onMessageRef.current(message.payload as TData, message.extensionId)
             }
-        }
-    }, [socket, onMessage, type, extensionId])
+        })
+    }, [type, extensionId])
 
     return null
 }

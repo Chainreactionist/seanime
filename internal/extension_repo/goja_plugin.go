@@ -16,6 +16,7 @@ import (
 	gojautil "seanime/internal/util/goja"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dop251/goja"
@@ -63,6 +64,8 @@ type GojaPlugin struct {
 	unbindHookFuncs []func()
 	interrupted     bool
 	wsEventManager  events.WSEventManagerInterface
+	fetchesMu       sync.Mutex
+	fetches         []*goja_bindings.Fetch
 }
 
 func (p *GojaPlugin) GetExtension() *extension.Extension {
@@ -106,6 +109,15 @@ func (p *GojaPlugin) ClearInterrupt() {
 	if p.storage != nil {
 		p.storage.Stop()
 	}
+	// Close all Fetch instances to prevent goroutine leaks
+	p.fetchesMu.Lock()
+	for _, f := range p.fetches {
+		if f != nil {
+			f.Close()
+		}
+	}
+	p.fetches = nil
+	p.fetchesMu.Unlock()
 	// Delete the plugin pool
 	if p.runtimeManager != nil {
 		p.runtimeManager.DeletePluginPool(p.ext.ID)
@@ -175,7 +187,10 @@ func NewGojaPlugin(
 	p.pool, err = runtimeManager.GetOrCreatePrivatePool(ext.ID, func() *goja.Runtime {
 		runtime := goja.New()
 		ShareBinds(runtime, logger, ext, wsEventManager)
-		goja_bindings.BindFetch(ext.ID, runtime, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+		f := goja_bindings.BindFetch(ext.ID, runtime, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+		p.fetchesMu.Lock()
+		p.fetches = append(p.fetches, f)
+		p.fetchesMu.Unlock()
 		BindUserConfig(runtime, ext, logger)
 		p.sharedModules.Bind(runtime, false)
 		p.BindPluginAPIs(runtime, logger)
@@ -193,7 +208,10 @@ func NewGojaPlugin(
 	uiVM.SetParserOptions(parser.WithDisableSourceMaps)
 	// Bind shared APIs
 	ShareBinds(uiVM, logger, ext, wsEventManager)
-	goja_bindings.BindFetch(ext.ID, uiVM, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+	uiFetch := goja_bindings.BindFetch(ext.ID, uiVM, ext.Plugin.Permissions.GetNetworkAccessAllowedDomains())
+	p.fetchesMu.Lock()
+	p.fetches = append(p.fetches, uiFetch)
+	p.fetchesMu.Unlock()
 	BindUserConfig(uiVM, ext, logger)
 	p.sharedModules.Bind(uiVM, false)
 	// Bind the store to the UI VM

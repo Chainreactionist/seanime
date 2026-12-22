@@ -63,6 +63,38 @@ func NewEchoApp(app *App, webFS *embed.FS) *echo.Echo {
 		}
 	})
 
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
+		Level: 5,
+		Skipper: func(c echo.Context) bool {
+			req := c.Request()
+			if req.Header.Get("Upgrade") != "" || strings.Contains(req.Header.Get("Accept"), "text/event-stream") {
+				return true
+			}
+			p := req.URL.Path
+			return strings.HasPrefix(p, "/events") ||
+				strings.HasPrefix(p, "/api/v1/mediastream") ||
+				strings.HasPrefix(p, "/api/v1/torrentstream") ||
+				strings.HasPrefix(p, "/api/v1/debrid/stream") ||
+				strings.HasPrefix(p, "/api/v1/directstream") ||
+				strings.HasPrefix(p, "/manga-downloads") ||
+				strings.HasPrefix(p, "/offline-assets")
+		},
+	}))
+
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			p := c.Request().URL.Path
+			if strings.HasPrefix(p, "/_next/static/") {
+				c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else if strings.HasPrefix(p, "/assets/") ||
+				strings.HasPrefix(p, "/manga-downloads/") ||
+				strings.HasPrefix(p, "/offline-assets/") {
+				c.Response().Header().Set("Cache-Control", "public, max-age=86400")
+			}
+			return next(c)
+		}
+	})
+
 	if err == nil {
 		e.Use(middleware.StaticWithConfig(middleware.StaticConfig{
 			Filesystem: http.FS(distFS),

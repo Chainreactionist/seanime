@@ -6,15 +6,24 @@ import (
 	"seanime/internal/mkvparser"
 	"seanime/internal/util"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/imroc/req/v3"
 )
 
+var (
+	subtitleHTTPClient = req.C().SetTimeout(30 * time.Second)
+	subtitleCache      sync.Map // key: "<url>|<to>" -> string
+)
+
 func (vc *VideoCore) FetchAndConvertSubsTo(url string, to int) (string, error) {
-	client := req.C()
-	client.SetTimeout(30 * time.Second)
-	resp := client.Get(url).Do()
+	cacheKey := fmt.Sprintf("%s|%d", url, to)
+	if cached, ok := subtitleCache.Load(cacheKey); ok {
+		return cached.(string), nil
+	}
+
+	resp := subtitleHTTPClient.Get(url).Do()
 
 	if resp.IsErrorState() {
 		return "", errors.New("failed to fetch subtitle file")
@@ -50,10 +59,17 @@ func (vc *VideoCore) FetchAndConvertSubsTo(url string, to int) (string, error) {
 	}
 
 	if from == to {
+		subtitleCache.Store(cacheKey, payload)
 		return payload, nil
 	}
 
-	return vc.ConvertSubsTo(payload, from, to)
+	converted, err := vc.ConvertSubsTo(payload, from, to)
+	if err != nil {
+		return "", err
+	}
+
+	subtitleCache.Store(cacheKey, converted)
+	return converted, nil
 }
 
 func (vc *VideoCore) ConvertSubsTo(content string, from int, to int) (ret string, err error) {

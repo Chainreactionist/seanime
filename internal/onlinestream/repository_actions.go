@@ -1,6 +1,7 @@
 package onlinestream
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"seanime/internal/api/anilist"
@@ -9,6 +10,8 @@ import (
 	onlinestream_providers "seanime/internal/onlinestream/providers"
 	"seanime/internal/util/comparison"
 	"strings"
+	"sync"
+	"time"
 )
 
 var (
@@ -176,18 +179,67 @@ func (r *Repository) getEpisodeContainer(provider string, media *anilist.BaseAni
 //	episodeDetails, _ := getProviderEpisodeListFromTitles(provider, titles, dubbed)
 //	episodeServers, err := getProviderEpisodeServers(provider, episodeDetails[0])
 func (r *Repository) getProviderEpisodeServers(provider string, episodeDetails *hibikeonlinestream.EpisodeDetails) ([]*hibikeonlinestream.EpisodeServer, error) {
-	var providerServers []*hibikeonlinestream.EpisodeServer
-
 	providerExtension, ok := extension.GetExtension[extension.OnlinestreamProviderExtension](r.extensionBankRef.Get(), provider)
 	if !ok {
 		return nil, fmt.Errorf("provider extension '%s' not found", provider)
 	}
 
-	for _, episodeServer := range providerExtension.GetProvider().GetSettings().EpisodeServers {
-		res, err := providerExtension.GetProvider().FindEpisodeServer(episodeDetails, episodeServer)
-		if err == nil {
-			// Add the server to the list for the episode
-			providerServers = append(providerServers, res)
+	serverNames := providerExtension.GetProvider().GetSettings().EpisodeServers
+	if len(serverNames) == 0 {
+		return nil, errNoEpisodeSourceFound
+	}
+
+	const perServerTimeout = 12 * time.Second
+
+	results := make([]*hibikeonlinestream.EpisodeServer, len(serverNames))
+	var wg sync.WaitGroup
+
+	for i, episodeServer := range serverNames {
+		wg.Add(1)
+		go func(idx int, serverName string) {
+			defer wg.Done()
+
+			ctx, cancel := context.WithTimeout(context.Background(), perServerTimeout)
+			defer cancel()
+
+			type serverRes struct {
+				server *hibikeonlinestream.EpisodeServer
+				err    error
+			}
+			ch := make(chan serverRes, 1)
+			go func() {
+				res, err := providerExtension.GetProvider().FindEpisodeServer(episodeDetails, serverName)
+				ch <- serverRes{server: res, err: err}
+			}()
+
+			select {
+			case <-ctx.Done():
+				r.logger.Debug().
+					Str("provider", provider).
+					Str("server", serverName).
+					Msg("onlinestream: Timed out fetching episode server")
+			case out := <-ch:
+				if out.err != nil {
+					r.logger.Debug().
+						Err(out.err).
+						Str("provider", provider).
+						Str("server", serverName).
+						Msg("onlinestream: Failed to fetch episode server")
+					return
+				}
+				if out.server != nil {
+					results[idx] = out.server
+				}
+			}
+		}(i, episodeServer)
+	}
+
+	wg.Wait()
+
+	providerServers := make([]*hibikeonlinestream.EpisodeServer, 0, len(serverNames))
+	for _, s := range results {
+		if s != nil {
+			providerServers = append(providerServers, s)
 		}
 	}
 
@@ -253,51 +305,51 @@ func (r *Repository) getProviderEpisodeList(provider string, media *anilist.Base
 			},
 		}
 
-		added := make(map[string]struct{})
-
-		if romajiTitle != "" {
-			// Search by romaji title
-			res, err := providerExtension.GetProvider().Search(hibikeonlinestream.SearchOptions{
-				Media: queryMedia,
-				Query: romajiTitle,
-				Dub:   dubbed,
-				Year:  year,
-			})
-			if err == nil && len(res) > 0 {
-				searchResults = append(searchResults, res...)
-				for _, r := range res {
-					added[r.ID] = struct{}{}
-				}
-			}
-			if err != nil {
-				r.logger.Error().Err(err).Msg("onlinestream: Failed to search for romaji title")
-			}
-			r.logger.Debug().
-				Int("romajiTitleResults", len(res)).
-				Msg("onlinestream: Found results for romaji title")
+		// Deduplicate romaji and english titles before searching
+		type titleQuery struct {
+			label string
+			query string
+		}
+		queries := make([]titleQuery, 0, 2)
+		if strings.TrimSpace(romajiTitle) != "" {
+			queries = append(queries, titleQuery{label: "romaji", query: romajiTitle})
+		}
+		if strings.TrimSpace(englishTitle) != "" && !strings.EqualFold(strings.TrimSpace(romajiTitle), strings.TrimSpace(englishTitle)) {
+			queries = append(queries, titleQuery{label: "english", query: englishTitle})
 		}
 
-		if englishTitle != "" {
-			// Search by english title
-			res, err := providerExtension.GetProvider().Search(hibikeonlinestream.SearchOptions{
-				Media: queryMedia,
-				Query: englishTitle,
-				Dub:   dubbed,
-				Year:  year,
-			})
-			if err == nil && len(res) > 0 {
-				for _, r := range res {
-					if _, ok := added[r.ID]; !ok {
-						searchResults = append(searchResults, r)
-					}
+		queryResults := make([][]*hibikeonlinestream.SearchResult, len(queries))
+		var wg sync.WaitGroup
+		for i, q := range queries {
+			wg.Add(1)
+			go func(idx int, tq titleQuery) {
+				defer wg.Done()
+				res, err := providerExtension.GetProvider().Search(hibikeonlinestream.SearchOptions{
+					Media: queryMedia,
+					Query: tq.query,
+					Dub:   dubbed,
+					Year:  year,
+				})
+				if err != nil {
+					r.logger.Error().Err(err).Msgf("onlinestream: Failed to search for %s title", tq.label)
+				} else {
+					queryResults[idx] = res
+				}
+				r.logger.Debug().
+					Int(tq.label+"TitleResults", len(res)).
+					Msgf("onlinestream: Found results for %s title", tq.label)
+			}(i, q)
+		}
+		wg.Wait()
+
+		added := make(map[string]struct{})
+		for _, res := range queryResults {
+			for _, item := range res {
+				if _, ok := added[item.ID]; !ok {
+					added[item.ID] = struct{}{}
+					searchResults = append(searchResults, item)
 				}
 			}
-			if err != nil {
-				r.logger.Error().Err(err).Msg("onlinestream: Failed to search for english title")
-			}
-			r.logger.Debug().
-				Int("englishTitleResults", len(res)).
-				Msg("onlinestream: Found results for english title")
 		}
 
 		if len(searchResults) == 0 {

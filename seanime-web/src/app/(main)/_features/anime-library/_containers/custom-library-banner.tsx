@@ -5,7 +5,7 @@ import { ThemeLibraryScreenBannerType, useThemeSettings } from "@/lib/theme/them
 import { __isDesktop__, HIDE_IMAGES } from "@/types/constants"
 import { motion } from "motion/react"
 import React, { useEffect } from "react"
-import { useWindowScroll } from "react-use"
+import { useScrollThreshold } from "@/hooks/use-scroll-threshold"
 
 type CustomLibraryBannerProps = {
     discrete?: boolean
@@ -22,16 +22,7 @@ export function CustomLibraryBanner(props: CustomLibraryBannerProps) {
     const ts = useThemeSettings()
     const image = React.useMemo(() => ts.libraryScreenCustomBannerImage ? getAssetUrl(ts.libraryScreenCustomBannerImage) : "",
         [ts.libraryScreenCustomBannerImage])
-    const [dimmed, setDimmed] = React.useState(false)
-
-    const { y } = useWindowScroll()
-
-    useEffect(() => {
-        if (y > 100)
-            setDimmed(true)
-        else
-            setDimmed(false)
-    }, [(y > 100)])
+    const dimmed = useScrollThreshold(100)
 
     if (isLibraryScreen && ts.libraryScreenBannerType !== ThemeLibraryScreenBannerType.Custom) return null
     if (discrete && !!ts.libraryScreenCustomBackgroundImage) return null

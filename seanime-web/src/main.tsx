@@ -41,16 +41,29 @@ function createAppRouter(defaultPreload: RouterPreloadMode, defaultPreloadDelay?
 
 type AppRouter = ReturnType<typeof createAppRouter>
 
-const intentRouter = createAppRouter("intent")
-const fasterIntentRouter = createAppRouter("intent", 0)
-const viewportRouter = createAppRouter("viewport")
-const disabledRouter = createAppRouter(false)
+const routersByPreloadMode: Partial<Record<NavigationPreloadMode, AppRouter>> = {}
 
-const routersByPreloadMode: Record<NavigationPreloadMode, AppRouter> = {
-    disable: disabledRouter,
-    default: intentRouter,
-    faster: fasterIntentRouter,
-    viewport: viewportRouter,
+function getRouterForPreloadMode(preloadMode: NavigationPreloadMode): AppRouter {
+    let router = routersByPreloadMode[preloadMode]
+    if (!router) {
+        switch (preloadMode) {
+            case "disable":
+                router = createAppRouter(false)
+                break
+            case "faster":
+                router = createAppRouter("intent", 0)
+                break
+            case "viewport":
+                router = createAppRouter("viewport")
+                break
+            case "default":
+            default:
+                router = createAppRouter("intent")
+                break
+        }
+        routersByPreloadMode[preloadMode] = router
+    }
+    return router
 }
 
 declare module "@tanstack/react-router" {
@@ -63,8 +76,9 @@ function AppRouterProvider() {
     const _preloadMode = useAtomValue(__navigationPreloadModeAtom)
     const isSimulatedUser = useIsSimulatedUser()
     const preloadMode = getActualNavigationPreloadMode(_preloadMode, isSimulatedUser)
+    const router = React.useMemo(() => getRouterForPreloadMode(preloadMode), [preloadMode])
 
-    return <RouterProvider router={routersByPreloadMode[preloadMode]} />
+    return <RouterProvider router={router} />
 }
 
 function DesktopStartupReady() {

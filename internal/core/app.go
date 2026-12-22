@@ -254,8 +254,8 @@ func NewApp(configOpts *ConfigOptions, selfupdater *updater.SelfUpdater) *App {
 
 	HandleNewDatabaseEntries(database, logger)
 
-	// Clean up old database entries using the cleanup manager to prevent concurrent access issues
-	database.RunDatabaseCleanup() // Remove old entries from all tables sequentially
+	// Clean up old database entries using the cleanup manager in the background so it doesn't block startup
+	go database.RunDatabaseCleanup() // Remove old entries from all tables sequentially
 
 	// Get anime library paths for plugin context
 	animeLibraryPaths, _ := database.GetAllLibraryPathsFromSettings()
