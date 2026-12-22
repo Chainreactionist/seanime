@@ -128,7 +128,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>((props, r
     const handleOnValueChange = React.useCallback((value: boolean) => {
         _setValue(value)
         onValueChange?.(value)
-    }, [])
+    }, [onValueChange])
 
     React.useEffect(() => {
         if (!defaultValue || !isFirst.current) {

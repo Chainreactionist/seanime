@@ -6,6 +6,8 @@ import {
     useCurrentDevicePlaybackSettings,
     useExternalPlayerLink,
 } from "@/app/(main)/_atoms/playback.atoms"
+import { vc_settings } from "@/app/(main)/_features/video-core/video-core.atoms"
+import { dubFirst, japaneseFirst, englishCaptions, prefersDub } from "@/lib/helpers/aniwatch-playback"
 import { mc_settings } from "@/app/(main)/_features/mpv-core/mpv-core.atoms"
 import { useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { useMediastreamActiveOnDevice } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
@@ -68,10 +70,18 @@ export function PlaybackSettings() {
     const { mutate: patchSetting, isPending: isPatching } = usePatchSetting()
 
     const [mpvSettings, setMpvSettings] = useAtom(mc_settings)
+    const [videoSettings, setVideoSettings] = useAtom(vc_settings)
+
+    function updateLanguages(values: { preferredAudioLanguage?: string, preferredSubtitleLanguage?: string }) {
+        setMpvSettings({ ...mpvSettings, ...values })
+        setVideoSettings({ ...videoSettings, ...values })
+        notifyUpdated()
+    }
     const [isExportingMpvLogs, setIsExportingMpvLogs] = React.useState(false)
 
     const usingNativePlayer = __isElectronDesktop__ && electronPlaybackMethod === ElectronPlaybackMethod.NativePlayer
     const usingMpvPlayer = usingNativePlayer && serverStatus?.settings?.mediaPlayer?.mpvPrismEnabled
+    const languageSettings = usingMpvPlayer ? mpvSettings : videoSettings
     const isMediastreamEnabled = !!serverStatus?.mediastreamSettings?.transcodeEnabled
 
     const downloadedMethod = downloadedMediaPlayback === PlaybackDownloadedMedia.ExternalPlayerLink
@@ -177,6 +187,27 @@ export function PlaybackSettings() {
                 />
             )}
 
+            <SettingsCard title="Audio and subtitles" className="border-[--border] bg-[--paper]">
+                <div className="space-y-4">
+                    <Switch
+                        label="Prefer English dub"
+                        help="Turn off to prefer Japanese audio. The other language is the fallback."
+                        value={prefersDub(languageSettings.preferredAudioLanguage)}
+                        onValueChange={on => updateLanguages({ preferredAudioLanguage: on ? dubFirst : japaneseFirst })}
+                    />
+                    <Switch
+                        label="English subtitles"
+                        help="Prefer full dialogue when available. Turn off to start with subtitles hidden."
+                        value={languageSettings.preferredSubtitleLanguage !== "none"}
+                        onValueChange={on => updateLanguages({ preferredSubtitleLanguage: on ? englishCaptions : "none" })}
+                    />
+                    <p className="text-sm text-[--muted]">
+                        During playback, press <kbd>K</kbd> for audio or <kbd>J</kbd> for subtitles.
+                        Saved choices for a show take priority. External sites have their own controls.
+                    </p>
+                </div>
+            </SettingsCard>
+
             {__isElectronDesktop__ && (
                 <SettingsCard
                     title="Aniwatch"
@@ -205,7 +236,7 @@ export function PlaybackSettings() {
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <p className="font-semibold">Built-in player engine</p>
-                                        <p className="text-sm text-[--muted]">Choose the renderer Denshi should use for integrated playback.</p>
+                                        <p className="text-sm text-[--muted]">Choose the player Aniwatch uses for local videos.</p>
                                     </div>
                                 </div>
 
@@ -240,7 +271,7 @@ export function PlaybackSettings() {
                                                 <Switch
                                                     label="Enable logging"
                                                     side="right"
-                                                    help="If enabled, debug logs will be written to the Denshi data directory."
+                                                    help="If enabled, debug logs will be written to the Aniwatch data directory."
                                                     value={serverStatus?.settings?.mediaPlayer?.mpvPrismLogging ?? false}
                                                     onValueChange={v => {
                                                         patchSetting({

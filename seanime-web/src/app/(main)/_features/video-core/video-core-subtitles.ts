@@ -1,3 +1,4 @@
+import { dialogueFirst } from "@/lib/helpers/aniwatch-playback"
 import { getServerBaseUrl } from "@/api/client/server-url"
 import { MKVParser_SubtitleEvent, MKVParser_TrackInfo } from "@/api/generated/types"
 import { VideoCorePgsRenderer } from "@/app/(main)/_features/video-core/video-core-pgs-renderer"
@@ -728,7 +729,7 @@ Style: Default, Roboto Medium,24,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0
         const tracks = this._getTracks()
         subtitleLog.info("Selecting default track", tracks)
 
-        if (!tracks?.length) {
+        if (!tracks?.length || this.settings.preferredSubtitleLanguage.trim().toLowerCase() === "none") {
             this.setNoTrack()
             return
         }
@@ -1197,9 +1198,7 @@ export function getDefaultSubtitleTrackNumber(
         })
 
         if (foundTracks?.length) {
-            // Find default or forced track
-            const defaultIndex = foundTracks.findIndex(t => t.forced)
-            return foundTracks[defaultIndex >= 0 ? defaultIndex : 0].number
+            return dialogueFirst(foundTracks)[0].number
         }
     }
 

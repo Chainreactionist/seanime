@@ -1,3 +1,4 @@
+import { dialogueFirst } from "@/lib/helpers/aniwatch-playback"
 import { getServerBaseUrl } from "@/api/client/server-url"
 import type { MpvCore_ServerEvent, Player_PlaybackInfo, Player_SkipData } from "@/api/generated/types"
 import { useWebsocketMessageListener } from "@/app/(main)/_hooks/handle-websockets"
@@ -303,7 +304,8 @@ export function mc_selectPreferredTrack(
 ) {
     const preferred = preferredValue.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
     const blacklist = blacklistValue.split(",").map(value => value.trim().toLowerCase()).filter(Boolean)
-    const candidates = tracks.filter(track => mc_trackKind(track) === kind)
+    const matching = tracks.filter(track => mc_trackKind(track) === kind)
+    const candidates = kind === "subtitle" ? dialogueFirst(matching) : matching
 
     for (const pref of preferred) {
         if (pref === "none") {

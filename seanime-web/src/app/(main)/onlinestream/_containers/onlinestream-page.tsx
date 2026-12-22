@@ -28,7 +28,9 @@ import {
     VideoCoreInlineHelperUpdateProgressButton,
     VideoCoreInlineLayout,
 } from "@/app/(main)/_features/video-core/video-core-inline-helpers"
-import { vc_useLibassRendererAtom, VideoCore_VideoPlaybackInfo, VideoCore_VideoSource } from "@/app/(main)/_features/video-core/video-core.atoms"
+import { StreamingLinks } from "./streaming-links"
+import { prefersDub } from "@/lib/helpers/aniwatch-playback"
+import { vc_settings, vc_useLibassRendererAtom, VideoCore_VideoPlaybackInfo, VideoCore_VideoSource } from "@/app/(main)/_features/video-core/video-core.atoms"
 import { useServerHMACAuth } from "@/app/(main)/_hooks/use-server-status"
 import { OnlinestreamManualMappingModal } from "@/app/(main)/onlinestream/_containers/onlinestream-manual-matching"
 import { useNakamaOnlineStreamWatchParty } from "@/app/(main)/onlinestream/_lib/handle-onlinestream"
@@ -336,12 +338,13 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
     const [, setSubtitlePreferenceByMedia] = useAtom(__onlinestream_subtitlePreferenceByMediaAtom)
     const isLoadingFromWatchPartyRef = React.useRef(false)
     const dubbedPreferenceKey = mediaId ? String(mediaId) : null
-    const dubbed = dubbedPreferenceKey ? dubbedPreferenceByMedia[dubbedPreferenceKey] ?? false : false
+    const defaultDub = prefersDub(useAtomValue(vc_settings).preferredAudioLanguage)
+    const dubbed = dubbedPreferenceKey ? dubbedPreferenceByMedia[dubbedPreferenceKey] ?? defaultDub : defaultDub
     const setDubbed = React.useCallback((update: boolean | ((prev: boolean) => boolean)) => {
         if (!dubbedPreferenceKey) return
 
         setDubbedPreferenceByMedia(prev => {
-            const current = prev[dubbedPreferenceKey] ?? false
+            const current = prev[dubbedPreferenceKey] ?? defaultDub
             const next = typeof update === "function" ? update(current) : update
             if (current === next && Object.prototype.hasOwnProperty.call(prev, dubbedPreferenceKey)) return prev
 
@@ -350,7 +353,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
                 [dubbedPreferenceKey]: next,
             }
         })
-    }, [dubbedPreferenceKey, setDubbedPreferenceByMedia])
+    }, [dubbedPreferenceKey, setDubbedPreferenceByMedia, defaultDub])
 
     const previousPreferredProviderRef = React.useRef(preferredProvider)
     const previousPreferredServerRef = React.useRef(preferredServer)
@@ -447,7 +450,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
         isLoading: isLoadingEpisodeList,
         isSuccess: isEpisodeListFetched,
         isError: isEpisodeListError,
-    } = useGetOnlineStreamEpisodeList(mediaId, provider, dubbed)
+    } = useGetOnlineStreamEpisodeList(mediaId, provider, sourceDubbed)
 
     const episodes = episodeListResponse?.episodes
     const currentEpisode = episodes?.find(e => e.number === currentEpisodeNumber)
@@ -675,7 +678,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
         savePreviousStateThen(() => {
             setDubbed((prev) => !prev)
         })
-    }, [videoSource])
+    }, [videoSource, setDubbed])
 
     /*
      * Set episode number on mount
@@ -865,6 +868,9 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
         </div>
     </div>
 
+    const links = <StreamingLinks key={mediaId} id={mediaId} title={media.title?.english || media.title?.romaji || media.title?.userPreferred || ""} />
+    if (hideBackButton && !providerExtensions.length) return links
+
     return (
         <>
             <VideoCoreInlineHelpers
@@ -894,7 +900,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
                             Manual match
                         </Button>
                     </OnlinestreamManualMappingModal>}
-                    <Button
+                    {extension?.supportsDub && <Button
                         className=""
                         rounded
                         intent="gray-basic"
@@ -903,7 +909,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
                         onClick={() => toggleDubbed()}
                     >
                         {dubbed ? "Switch to subs" : "Switch to dub"}
-                    </Button>
+                    </Button>}
                     <div className="hidden lg:flex flex-1"></div>
                 </>}
                 rightHeaderActions={<>
@@ -918,7 +924,7 @@ export function OnlinestreamPage({ animeEntry, animeEntryLoading, hideBackButton
                 </>}
                 mediaPlayer={!provider ? (
                     <div className="flex items-center flex-col justify-center w-full h-full">
-                        <LuffyError title="No provider selected" />
+                        {links}
                         <div className="flex gap-2">
                             {parameters}
                         </div>

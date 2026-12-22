@@ -1,3 +1,4 @@
+import { dubFirst, englishCaptions } from "@/lib/helpers/aniwatch-playback"
 import { VideoCore_PlaybackType, VideoCore_VideoPlaybackInfo, VideoCore_VideoSource, VideoCore_VideoSubtitleTrack } from "@/api/generated/types"
 import { atom } from "jotai"
 import { atomWithStorage } from "jotai/utils"
@@ -52,9 +53,9 @@ export type VideoCoreSettings = {
 }
 
 export const vc_initialSettings: VideoCoreSettings = {
-    preferredSubtitleLanguage: "en,eng,english",
+    preferredSubtitleLanguage: englishCaptions,
     preferredSubtitleBlacklist: "",
-    preferredAudioLanguage: "jpn,jp,jap,japanese",
+    preferredAudioLanguage: dubFirst,
     subtitleDelay: 0,
     videoEnhancement: {
         enabled: true,

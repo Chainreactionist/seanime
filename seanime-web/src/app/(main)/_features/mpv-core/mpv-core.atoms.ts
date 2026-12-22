@@ -1,3 +1,4 @@
+import { dubFirst, englishCaptions } from "@/lib/helpers/aniwatch-playback"
 import type { Player_PlaybackInfo, Player_SkipData } from "@/api/generated/types"
 import { mediaCorePreferencesAtom } from "@/app/(main)/_features/media-core/media-core-preferences"
 import { vc_defaultKeybindings, vc_highlightOPEDChaptersAtom, type VideoCoreKeybindings } from "@/app/(main)/_features/video-core/video-core.atoms"
@@ -77,9 +78,9 @@ export interface MpvCoreSettings {
 }
 
 export const mc_initialSettings: MpvCoreSettings = {
-    preferredSubtitleLanguage: "en,eng,english",
+    preferredSubtitleLanguage: englishCaptions,
     preferredSubtitleBlacklist: "",
-    preferredAudioLanguage: "jpn,jp,jap,japanese",
+    preferredAudioLanguage: dubFirst,
     subtitleDelay: 0,
     subtitleCustomization: {
         enabled: false,
