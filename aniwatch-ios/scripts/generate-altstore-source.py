@@ -42,28 +42,28 @@ def main() -> None:
                 "developerName": "Chainreactionist",
                 "subtitle": "Standalone anime & manga media server + player",
                 "localizedDescription": (
-                    "Runs the full Aniwatch Go backend and custom web interface locally on your iPhone "
-                    "on 127.0.0.1:43212 — no Mac required. Includes dub-first audio & dialogue caption "
-                    "defaults, streaming links, inline/PiP video playback, and shake-for-diagnostics."
+                    "Pure SwiftUI Apple-style native iOS app powered by your embedded Aniwatch Go server "
+                    "on 127.0.0.1:43212 — no Mac required. Includes native Home, Discover, Search, Extensions, "
+                    "AVPlayer with PiP/AirPlay, dub-first & dialogue caption defaults, and Watch Online streaming links."
                 ),
                 "iconURL": icon_url,
                 "tintColor": "#6152df",
                 "category": "entertainment",
                 "version": args.version,
                 "versionDate": now_iso,
-                "versionDescription": f"Aniwatch iOS v{args.version} (build {args.build})",
+                "versionDescription": f"Aniwatch iOS v{args.version} (build {args.build}) — Pure SwiftUI Native",
                 "downloadURL": download_url,
                 "size": ipa_size,
-                "minOSVersion": "16.0",
+                "minOSVersion": "17.0",
                 "versions": [
                     {
                         "version": args.version,
                         "buildVersion": str(args.build),
                         "date": now_iso,
-                        "localizedDescription": f"Aniwatch iOS v{args.version} (build {args.build}) verified on iOS Simulator.",
+                        "localizedDescription": f"Aniwatch iOS v{args.version} (build {args.build}) pure SwiftUI native app verified on iOS Simulator.",
                         "downloadURL": download_url,
                         "size": ipa_size,
-                        "minOSVersion": "16.0",
+                        "minOSVersion": "17.0",
                     }
                 ],
                 "appPermissions": {

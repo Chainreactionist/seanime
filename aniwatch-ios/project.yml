@@ -2,7 +2,7 @@ name: Aniwatch
 options:
   bundleIdPrefix: com.chainreactionist
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
   xcodeVersion: "16.0"
   createIntermediateGroups: true
 

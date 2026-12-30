@@ -14,21 +14,15 @@ extension UIWindow {
     }
 }
 
-private struct IdentifiableURL: Identifiable {
-    let url: URL
-    var id: String { url.absoluteString }
-}
-
 struct ContentView: View {
     @ObservedObject var serverManager: ServerManager
     @ObservedObject var webViewStore: WebViewStore
-    @State private var showDiagnostics = false
-
-    private let backgroundColor = Color(red: 12.0 / 255.0, green: 12.0 / 255.0, blue: 12.0 / 255.0)
+    @State private var selectedTab: Int = 0
+    @State private var showDiagnostics: Bool = false
 
     var body: some View {
         ZStack {
-            backgroundColor
+            AniwatchTheme.canvas
                 .ignoresSafeArea()
 
             switch serverManager.phase {
@@ -36,31 +30,39 @@ struct ContentView: View {
                 splashView
 
             case .ready:
-                VStack(spacing: 0) {
-                    ZStack {
-                        AniwatchWebView(webView: webViewStore.webView)
-                            .onAppear {
-                                webViewStore.loadIfNeeded(serverManager.serverURL)
-                            }
-
-                        if let loadError = webViewStore.loadError {
-                            errorView(
-                                title: "Could not load Aniwatch",
-                                message: loadError,
-                                onRetry: { webViewStore.reload() }
-                            )
+                TabView(selection: $selectedTab) {
+                    HomeView()
+                        .tabItem {
+                            Label("Home", systemImage: "house.fill")
                         }
-                    }
+                        .tag(0)
 
-                    NativeTabBar(
-                        currentPath: webViewStore.currentPath,
-                        onSelect: { path in
-                            let generator = UIImpactFeedbackGenerator(style: .light)
-                            generator.impactOccurred()
-                            webViewStore.navigate(toPath: path)
+                    DiscoverView()
+                        .tabItem {
+                            Label("Discover", systemImage: "safari.fill")
                         }
-                    )
+                        .tag(1)
+
+                    SearchView()
+                        .tabItem {
+                            Label("Search", systemImage: "magnifyingglass")
+                        }
+                        .tag(2)
+
+                    ExtensionsView(serverManager: serverManager)
+                        .tabItem {
+                            Label("Extensions", systemImage: "puzzlepiece.extension.fill")
+                        }
+                        .tag(3)
+
+                    SettingsView(serverManager: serverManager, webViewStore: webViewStore)
+                        .tabItem {
+                            Label("Settings", systemImage: "gearshape.fill")
+                        }
+                        .tag(4)
                 }
+                .tint(AniwatchTheme.accentSoft)
+                .sensoryFeedback(.selection, trigger: selectedTab)
 
             case .failed(let message):
                 errorView(
@@ -76,13 +78,6 @@ struct ContentView: View {
         .sheet(isPresented: $showDiagnostics) {
             DiagnosticsSheet(serverManager: serverManager, webViewStore: webViewStore)
                 .preferredColorScheme(.dark)
-        }
-        .sheet(item: Binding(
-            get: { webViewStore.externalSheetURL.map(IdentifiableURL.init) },
-            set: { webViewStore.externalSheetURL = $0?.url }
-        )) { item in
-            SafariSheet(url: item.url)
-                .ignoresSafeArea()
         }
     }
 
@@ -130,7 +125,7 @@ struct ContentView: View {
             HStack(spacing: 12) {
                 Button("Retry", action: onRetry)
                     .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 97.0 / 255.0, green: 82.0 / 255.0, blue: 223.0 / 255.0))
+                    .tint(AniwatchTheme.accent)
 
                 Button("Diagnostics") {
                     showDiagnostics = true
@@ -140,68 +135,8 @@ struct ContentView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(backgroundColor)
+        .background(AniwatchTheme.canvas)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("aniwatch.error")
     }
 }
-
-private struct NativeTabItem: Identifiable {
-    let id: String
-    let title: String
-    let icon: String
-    let path: String
-}
-
-private struct NativeTabBar: View {
-    let currentPath: String
-    let onSelect: (String) -> Void
-
-    private let items: [NativeTabItem] = [
-        NativeTabItem(id: "home", title: "Home", icon: "house.fill", path: "/"),
-        NativeTabItem(id: "discover", title: "Discover", icon: "safari.fill", path: "/discover"),
-        NativeTabItem(id: "search", title: "Search", icon: "magnifyingglass", path: "/search"),
-        NativeTabItem(id: "manga", title: "Manga", icon: "book.fill", path: "/manga"),
-        NativeTabItem(id: "settings", title: "Settings", icon: "gearshape.fill", path: "/settings"),
-    ]
-
-    private let activeColor = Color(red: 159.0 / 255.0, green: 146.0 / 255.0, blue: 255.0 / 255.0)
-    private let barBackground = Color(red: 16.0 / 255.0, green: 16.0 / 255.0, blue: 18.0 / 255.0)
-
-    private func isActive(_ item: NativeTabItem) -> Bool {
-        if item.path == "/" {
-            return currentPath == "/" || currentPath.isEmpty
-        }
-        return currentPath.hasPrefix(item.path)
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(items) { item in
-                let active = isActive(item)
-                Button {
-                    onSelect(item.path)
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 18, weight: active ? .semibold : .regular))
-                        Text(item.title)
-                            .font(.system(size: 10, weight: active ? .semibold : .medium))
-                    }
-                    .foregroundStyle(active ? activeColor : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("aniwatch.tab.\(item.id)")
-            }
-        }
-        .padding(.horizontal, 4)
-        .background(barBackground.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) {
-            Divider().background(Color.white.opacity(0.08))
-        }
-    }
-}
-

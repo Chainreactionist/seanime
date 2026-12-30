@@ -6,7 +6,7 @@ IOS_DIR="$ROOT_DIR/aniwatch-ios"
 FRAMEWORKS_DIR="$IOS_DIR/Frameworks"
 OUT_XCFRAMEWORK="$FRAMEWORKS_DIR/AniwatchCore.xcframework"
 SKIP_WEB=0
-IOS_VERSION="${IOS_VERSION:-16.0}"
+IOS_VERSION="${IOS_VERSION:-17.0}"
 
 for arg in "$@"; do
   case "$arg" in

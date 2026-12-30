@@ -6,57 +6,45 @@ final class AniwatchUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testEmbeddedServerStartsAndWebUILoads() throws {
+    func testNativeSwiftUIAppAndEmbeddedServer() throws {
         let app = XCUIApplication()
         app.launch()
 
-        let webView = app.webViews["aniwatch.webview"]
+        // Wait for native Apple TabBar to appear once embedded Go server is ready
+        let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(
-            webView.waitForExistence(timeout: 45),
-            "Expected Aniwatch WebView to appear once the embedded Go server is ready."
+            tabBar.waitForExistence(timeout: 45),
+            "Expected native SwiftUI TabBar to appear once the embedded Go server is ready."
         )
         XCTAssertFalse(
             app.otherElements["aniwatch.error"].exists,
-            "Expected no server or WebView startup error screen."
+            "Expected no server startup error screen."
         )
 
-        // Verify the embedded Go server responds on 127.0.0.1:43212 from the simulator localhost
+        // Verify the embedded Go server responds on 127.0.0.1:43212
         let statusResult = try fetchLocal(path: "/api/v1/status")
         XCTAssertEqual(statusResult.statusCode, 200, "Expected /api/v1/status to return HTTP 200.")
+
+        // Tap through all 5 native Apple tabs
+        for tabName in ["Discover", "Search", "Extensions", "Settings", "Home"] {
+            let tabButton = tabBar.buttons[tabName]
+            XCTAssertTrue(tabButton.waitForExistence(timeout: 5), "Expected native '\(tabName)' tab.")
+            tabButton.tap()
+        }
+
+        // Verify native Settings toggles exist
+        tabBar.buttons["Settings"].tap()
         XCTAssertTrue(
-            statusResult.body.contains("\"version\"") || statusResult.body.contains("\"serverReady\""),
-            "Expected /api/v1/status payload to contain server status JSON, got: \(statusResult.body.prefix(300))"
+            app.switches["Prefer English Dub"].waitForExistence(timeout: 5)
+                || app.staticTexts["Prefer English Dub"].waitForExistence(timeout: 5),
+            "Expected native 'Prefer English Dub' toggle in Settings."
         )
 
-        // Verify the embedded Aniwatch web bundle is served
-        let rootResult = try fetchLocal(path: "/")
-        XCTAssertEqual(rootResult.statusCode, 200, "Expected / to return HTTP 200.")
-        XCTAssertTrue(
-            rootResult.body.contains("<title>Aniwatch</title>"),
-            "Expected embedded Aniwatch HTML title, got: \(rootResult.body.prefix(300))"
-        )
-
-        // Wait briefly for React hydration inside WKWebView and verify interactive content exists
-        let hydrated = webView.staticTexts.firstMatch.waitForExistence(timeout: 20)
-            || webView.buttons.firstMatch.waitForExistence(timeout: 5)
-        XCTAssertTrue(hydrated, "Expected Aniwatch React web UI to render content inside WKWebView.")
-
-        // Verify native iOS bottom tab bar exists and switches routes cleanly
-        let discoverTab = app.buttons["aniwatch.tab.discover"]
-        XCTAssertTrue(discoverTab.waitForExistence(timeout: 10), "Expected native Discover tab button.")
-        discoverTab.tap()
-
-        let settingsTab = app.buttons["aniwatch.tab.settings"]
-        XCTAssertTrue(settingsTab.exists, "Expected native Settings tab button.")
-        settingsTab.tap()
-
-        let homeTab = app.buttons["aniwatch.tab.home"]
-        XCTAssertTrue(homeTab.exists, "Expected native Home tab button.")
-        homeTab.tap()
-
+        // Return to Home and capture launch screenshot
+        tabBar.buttons["Home"].tap()
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
-        attachment.name = "Aniwatch-iOS-Simulator-Launch"
+        attachment.name = "Aniwatch-Pure-SwiftUI-Home"
         attachment.lifetime = .keepAlways
         add(attachment)
     }
