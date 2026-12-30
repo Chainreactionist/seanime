@@ -25,11 +25,15 @@ final class AniwatchUITests: XCTestCase {
         let statusResult = try fetchLocal(path: "/api/v1/status")
         XCTAssertEqual(statusResult.statusCode, 200, "Expected /api/v1/status to return HTTP 200.")
 
-        // Tap through all 5 native Apple tabs
+        // Pause briefly on Home so hero & carousels render cleanly in the demo video
+        sleep(3)
+
+        // Tap through all 5 native Apple tabs with smooth pacing for the Simulator video
         for tabName in ["Discover", "Search", "Extensions", "Settings", "Home"] {
             let tabButton = tabBar.buttons[tabName]
             XCTAssertTrue(tabButton.waitForExistence(timeout: 5), "Expected native '\(tabName)' tab.")
             tabButton.tap()
+            sleep(2)
         }
 
         // Verify native Settings toggles exist
@@ -39,9 +43,11 @@ final class AniwatchUITests: XCTestCase {
                 || app.staticTexts["Prefer English Dub"].waitForExistence(timeout: 5),
             "Expected native 'Prefer English Dub' toggle in Settings."
         )
+        sleep(2)
 
         // Return to Home and capture launch screenshot
         tabBar.buttons["Home"].tap()
+        sleep(1)
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "Aniwatch-Pure-SwiftUI-Home"

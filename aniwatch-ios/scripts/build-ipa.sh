@@ -53,9 +53,16 @@ if not candidates:
     sys.exit(1)
 print(candidates[0][2])
 ')"
-  echo "==> Running AniwatchUITests on Simulator UDID: $SIM_UDID"
+  echo "==> Running AniwatchUITests on Simulator UDID: $SIM_UDID (recording demo video)..."
+  mkdir -p "$DIST_DIR"
   xcrun simctl boot "$SIM_UDID" || true
   xcrun simctl bootstatus "$SIM_UDID" -b
+  SIM_VIDEO="$DIST_DIR/Aniwatch-iOS-Simulator-Demo.mp4"
+  rm -f "$SIM_VIDEO"
+  xcrun simctl io "$SIM_UDID" recordVideo --codec=h264 --force "$SIM_VIDEO" &
+  REC_PID=$!
+  sleep 2
+  set +e
   xcodebuild test \
     -project Aniwatch.xcodeproj \
     -scheme Aniwatch \
@@ -66,10 +73,20 @@ print(candidates[0][2])
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO
+  TEST_EXIT=$?
+  set -e
+  kill -INT "$REC_PID" 2>/dev/null || true
+  wait "$REC_PID" 2>/dev/null || true
+  if [[ -f "$SIM_VIDEO" ]]; then
+    ls -lh "$SIM_VIDEO"
+  fi
+  if [[ "$TEST_EXIT" -ne 0 ]]; then
+    exit "$TEST_EXIT"
+  fi
 fi
 
 echo "==> Building unsigned Release iphoneos app..."
-rm -rf "$BUILD_DIR/ios-derived" "$DIST_DIR"
+rm -rf "$BUILD_DIR/ios-derived"
 mkdir -p "$DIST_DIR"
 
 xcodebuild build \

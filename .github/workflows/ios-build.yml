@@ -86,13 +86,14 @@ jobs:
             --output "aniwatch-ios/dist/altstore-source.json"
           cat aniwatch-ios/dist/altstore-source.json
 
-      - name: Upload Aniwatch IPA & AltStore Source artifact
+      - name: Upload Aniwatch IPA, Simulator Demo Video & AltStore Source artifact
         uses: actions/upload-artifact@v4
         with:
           name: Aniwatch-iOS-${{ steps.meta.outputs.version }}-b${{ github.run_number }}
           path: |
             aniwatch-ios/dist/Aniwatch.ipa
             aniwatch-ios/dist/Aniwatch-*.ipa
+            aniwatch-ios/dist/Aniwatch-iOS-Simulator-Demo.mp4
             aniwatch-ios/dist/altstore-source.json
           retention-days: 30
 
@@ -106,8 +107,9 @@ jobs:
           NOTES="$(cat <<EOF
           Standalone **Aniwatch iOS** build (v${VERSION}, build ${{ github.run_number }}) from commit \`${GITHUB_SHA::7}\`.
 
-          - Verified end-to-end on iOS Simulator (embedded Go server on \`127.0.0.1:43212\` + Aniwatch web UI in \`WKWebView\`).
-          - Includes all Aniwatch customizations: dub-first audio & dialogue captions, streaming links, playback controls, and performance fixes.
+          - Pure SwiftUI Apple-style native iOS app powered by your embedded Go server on \`127.0.0.1:43212\`.
+          - Verified end-to-end on iOS Simulator with a recorded H.264 demo video (\`Aniwatch-iOS-Simulator-Demo.mp4\`).
+          - Includes dub-first & dialogue caption defaults, Watch Online streaming links, and auto-bootstrapped streaming/manga/torrent providers.
 
           ### Install on iPhone
           - **SideStore / AltStore (recommended):** Add this Source URL:
@@ -116,21 +118,23 @@ jobs:
           EOF
           )"
 
+          ASSETS=(
+            aniwatch-ios/dist/Aniwatch.ipa
+            "aniwatch-ios/dist/Aniwatch-${VERSION}.ipa"
+            aniwatch-ios/dist/altstore-source.json
+          )
+          if [[ -f aniwatch-ios/dist/Aniwatch-iOS-Simulator-Demo.mp4 ]]; then
+            ASSETS+=(aniwatch-ios/dist/Aniwatch-iOS-Simulator-Demo.mp4)
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              aniwatch-ios/dist/Aniwatch.ipa \
-              "aniwatch-ios/dist/Aniwatch-${VERSION}.ipa" \
-              aniwatch-ios/dist/altstore-source.json \
-              --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
             gh release edit "$TAG" \
               --title "Aniwatch iOS v${VERSION} (build ${{ github.run_number }})" \
               --notes "$NOTES" \
               --target "$GITHUB_SHA"
           else
-            gh release create "$TAG" \
-              aniwatch-ios/dist/Aniwatch.ipa \
-              "aniwatch-ios/dist/Aniwatch-${VERSION}.ipa" \
-              aniwatch-ios/dist/altstore-source.json \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --title "Aniwatch iOS v${VERSION} (build ${{ github.run_number }})" \
               --notes "$NOTES" \
               --target "$GITHUB_SHA"
