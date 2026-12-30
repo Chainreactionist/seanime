@@ -142,8 +142,7 @@ export function LibraryHeader({ list }: { list: Anime_Episode[] }) {
                                     )}
                                     initial={{ scale: 1.01, y: 0 }}
                                     animate={{
-                                        scale: Math.min(1 + y * 0.0002, 1.03),
-                                        // y: Math.max(y * -0.9, -10)
+                                        scale: dimmed ? 1.03 : 1,
                                     }}
                                     exit={{ scale: 1.01, y: 0 }}
                                     transition={{ duration: 0.6, ease: "easeOut" }}

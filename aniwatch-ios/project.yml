@@ -1,0 +1,71 @@
+name: Aniwatch
+options:
+  bundleIdPrefix: com.chainreactionist
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "3.10.5"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_BITCODE: NO
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+targets:
+  Aniwatch:
+    type: application
+    platform: iOS
+    sources:
+      - path: Aniwatch
+    dependencies:
+      - framework: Frameworks/AniwatchCore.xcframework
+        embed: false
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chainreactionist.aniwatch.ios
+        PRODUCT_NAME: Aniwatch
+        INFOPLIST_FILE: Aniwatch/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-ObjC"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Frameworks"
+
+  AniwatchUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AniwatchUITests
+    dependencies:
+      - target: Aniwatch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chainreactionist.aniwatch.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Aniwatch
+
+schemes:
+  Aniwatch:
+    build:
+      targets:
+        Aniwatch: all
+        AniwatchUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AniwatchUITests
+    archive:
+      config: Release

@@ -10,6 +10,8 @@ testdata/
 .github/*
 !.github/ISSUE_TEMPLATE
 !.github/scripts
+!.github/workflows
+!.github/workflows/*
 !.github/pull_request_template.md
 
 Dockerfile
@@ -83,6 +85,7 @@ internal/extension_repo/**/test*.*
 internal/extension_repo/goja_plugin_test
 
 *.sh
+!aniwatch-ios/scripts/*.sh
 
 seanime-web-tr/
 codegen/nonext/
@@ -91,3 +94,13 @@ docs/support-skills
 local_testing
 dist-server
 scripts/build.go
+
+# Aniwatch iOS generated outputs
+aniwatch-ios/Frameworks/
+aniwatch-ios/Aniwatch.xcodeproj/
+aniwatch-ios/build/
+aniwatch-ios/dist/
+*.ipa
+__pycache__/
+
+

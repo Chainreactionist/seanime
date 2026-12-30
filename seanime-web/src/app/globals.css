@@ -1229,3 +1229,21 @@ media-preview-chapter-display {
 [data-mpv-prism-video-canvas] {
     background: #000000 !important;
 }
+
+/* Mobile / iOS WKWebView ergonomics and safe-area scroll clearance */
+html {
+    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+    html,
+    body {
+        overscroll-behavior-y: none;
+    }
+
+    :where(button, a, [role="button"], select, input, summary) {
+        touch-action: manipulation;
+    }
+}
+

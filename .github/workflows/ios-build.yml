@@ -1,0 +1,137 @@
+name: Aniwatch iOS Build & Test
+
+on:
+  push:
+    branches:
+      - personal
+      - "ios/**"
+    paths:
+      - "aniwatch-ios/**"
+      - "mobile/**"
+      - "seanime-web/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish Aniwatch.ipa and altstore-source.json to GitHub Release (ios-latest)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aniwatch-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: auto
+
+jobs:
+  build-test-ipa:
+    name: Build Core, Test on iOS Simulator & Package IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: seanime-web/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Inspect macOS & Xcode environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          go version
+          node -v
+
+      - name: Build Aniwatch web UI and AniwatchCore.xcframework
+        run: ./aniwatch-ios/scripts/build-core.sh
+
+      - name: Test on iOS Simulator and build unsigned IPA
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./aniwatch-ios/scripts/build-ipa.sh --skip-core --test-simulator
+
+      - name: Generate SideStore / AltStore source feed
+        id: meta
+        run: |
+          VERSION="$(node -p "require('./seanime-denshi/package.json').version")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          python3 aniwatch-ios/scripts/generate-altstore-source.py \
+            --repo "${{ github.repository }}" \
+            --branch "${{ github.ref_name }}" \
+            --tag "ios-latest" \
+            --version "$VERSION" \
+            --build "${{ github.run_number }}" \
+            --ipa "aniwatch-ios/dist/Aniwatch.ipa" \
+            --output "aniwatch-ios/dist/altstore-source.json"
+          cat aniwatch-ios/dist/altstore-source.json
+
+      - name: Upload Aniwatch IPA & AltStore Source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aniwatch-iOS-${{ steps.meta.outputs.version }}-b${{ github.run_number }}
+          path: |
+            aniwatch-ios/dist/Aniwatch.ipa
+            aniwatch-ios/dist/Aniwatch-*.ipa
+            aniwatch-ios/dist/altstore-source.json
+          retention-days: 30
+
+      - name: Publish rolling ios-latest GitHub Release
+        if: ${{ github.ref == 'refs/heads/personal' && (github.event_name != 'workflow_dispatch' || github.event.inputs.publish_release != 'false') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="ios-latest"
+          NOTES="$(cat <<EOF
+          Standalone **Aniwatch iOS** build (v${VERSION}, build ${{ github.run_number }}) from commit \`${GITHUB_SHA::7}\`.
+
+          - Verified end-to-end on iOS Simulator (embedded Go server on \`127.0.0.1:43212\` + Aniwatch web UI in \`WKWebView\`).
+          - Includes all Aniwatch customizations: dub-first audio & dialogue captions, streaming links, playback controls, and performance fixes.
+
+          ### Install on iPhone
+          - **SideStore / AltStore (recommended):** Add this Source URL:
+            \`https://github.com/${{ github.repository }}/releases/download/${TAG}/altstore-source.json\`
+          - **Direct IPA (Sideloadly / AltStore / SideStore / TrollStore):** Download \`Aniwatch.ipa\` below.
+          EOF
+          )"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              aniwatch-ios/dist/Aniwatch.ipa \
+              "aniwatch-ios/dist/Aniwatch-${VERSION}.ipa" \
+              aniwatch-ios/dist/altstore-source.json \
+              --clobber
+            gh release edit "$TAG" \
+              --title "Aniwatch iOS v${VERSION} (build ${{ github.run_number }})" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" \
+              aniwatch-ios/dist/Aniwatch.ipa \
+              "aniwatch-ios/dist/Aniwatch-${VERSION}.ipa" \
+              aniwatch-ios/dist/altstore-source.json \
+              --title "Aniwatch iOS v${VERSION} (build ${{ github.run_number }})" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          fi

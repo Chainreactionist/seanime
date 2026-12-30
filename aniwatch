@@ -94,5 +94,7 @@ case "${1:-check}" in
     install) build; deploy ;;
     deploy) deploy ;;
     update) merge_release; build; deploy ;;
-    *) fail "Usage: ./aniwatch [check|build|install|deploy|update]" ;;
+    ios) "$root/aniwatch-ios/scripts/build-ipa.sh" ;;
+    ios-test) "$root/aniwatch-ios/scripts/build-ipa.sh" --test-simulator ;;
+    *) fail "Usage: ./aniwatch [check|build|install|deploy|update|ios|ios-test]" ;;
 esac
