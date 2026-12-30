@@ -26,6 +26,7 @@ targets:
       - framework: Frameworks/AniwatchCore.xcframework
         embed: false
       - sdk: libresolv.tbd
+      - sdk: libc++.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chainreactionist.aniwatch.ios
