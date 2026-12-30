@@ -93,10 +93,12 @@ func bootstrapMobileDefaults(app *core.App, dataDir string) {
 		}
 	}
 
-	// Install starter providers once in the background so startup stays instant.
+	// Install starter providers once in the background after initial page load
+	// so startup and /api/v1/status stay instant and uncontended.
 	markerPath := filepath.Join(dataDir, bootstrapMarkerFile)
 	if _, statErr := os.Stat(markerPath); os.IsNotExist(statErr) {
 		go func() {
+			time.Sleep(4 * time.Second)
 			installed := installStarterExtensions(app)
 			if installed > 0 {
 				_ = os.WriteFile(markerPath, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0600)

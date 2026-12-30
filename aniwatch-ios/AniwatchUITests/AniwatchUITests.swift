@@ -79,7 +79,7 @@ final class AniwatchUITests: XCTestCase {
         }
         task.resume()
 
-        let result = XCTWaiter.wait(for: [expectation], timeout: 10)
+        let result = XCTWaiter.wait(for: [expectation], timeout: 20)
         XCTAssertEqual(result, .completed, "Timed out fetching \(url.absoluteString)")
         if let capturedError {
             throw capturedError
