@@ -33,7 +33,7 @@ env:
 jobs:
   build-test-ipa:
     name: Build Core, Test on iOS Simulator & Package IPA
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 45
 
     steps:
