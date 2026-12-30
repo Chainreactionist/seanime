@@ -143,32 +143,19 @@ function StepIndicator({ currentStep, totalSteps, onStepClick }: { currentStep: 
                 </p>
             </div>
 
-            <div className="flex items-start justify-between max-w-4xl mx-auto px-4 rounded-xl relative">
-                {/*<GlowingEffect*/}
-                {/*    spread={40}*/}
-                {/*    glow={true}*/}
-                {/*    disabled={false}*/}
-                {/*    proximity={100}*/}
-                {/*    inactiveZone={0.01}*/}
-                {/*    // movementDuration={4}*/}
-                {/*    className="opacity-30"*/}
-                {/*/>*/}
-
+            <div className="grid grid-cols-5 gap-1 sm:gap-2 max-w-4xl mx-auto px-2 sm:px-4 rounded-xl relative">
                 {STEPS.map((step, i) => (
                     <div
                         key={step.id}
                         onClick={(e) => {
                             onStepClick(i)
                         }}
-                        className={cn("flex flex-col items-center relative group transition-all duration-200 focus:outline-none rounded-lg p-2 w-full",
+                        className={cn("flex flex-col items-center relative group transition-all duration-200 focus:outline-none rounded-lg p-1 sm:p-2 min-w-0 w-full",
                             "cursor-pointer")}
                     >
                         <motion.div
                             className={cn(
-                                "w-12 h-12 rounded-xl flex items-center justify-center mb-3 transition-all duration-200",
-                                // i <= currentStep
-                                //     ? `bg-gradient-to-r ${step.gradient} text-white`
-                                //     : "bg-gray-700 text-gray-500",
+                                "w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center mb-2 sm:mb-3 transition-all duration-200 shrink-0",
                                 i <= currentStep
                                     ? "bg-brand-500/20 border-brand-500/20"
                                     : "bg-[--subtle] text-[--muted]",
@@ -180,22 +167,19 @@ function StepIndicator({ currentStep, totalSteps, onStepClick }: { currentStep: 
                             }}
                             transition={{ duration: 0.2 }}
                         >
-                            <step.icon className="w-6 h-6" />
+                            <step.icon className="w-5 h-5 sm:w-6 sm:h-6" />
                         </motion.div>
 
-                        <div className="text-center">
+                        <div className="text-center w-full min-w-0">
                             <h3
                                 className={cn(
-                                    "text-sm font-medium transition-colors duration-200 tracking-wide",
+                                    "text-[11px] sm:text-sm font-medium transition-colors duration-200 tracking-tight sm:tracking-wide leading-tight break-words",
                                     i <= currentStep ? "text-white" : "text-[--muted]",
                                     "group-hover:text-[--brand]",
                                 )}
                             >
                                 {step.title}
                             </h3>
-                            {/* <p className="text-xs text-gray-500 mt-1 max-w-20">
-                             {step.description}
-                             </p> */}
                         </div>
 
                         {/* {i < STEPS.length - 1 && (
@@ -778,7 +762,7 @@ export function GettingStartedPage({ status }: { status: Status }) {
                         enableRichPresence: false,
                         autoScan: false,
                         enableManga: true,
-                        enableOnlinestream: false,
+                        enableOnlinestream: typeof navigator !== "undefined" && /Aniwatch\/iOS/i.test(navigator.userAgent),
                         enableAdultContent: true,
                         enableTorrentStreaming: true,
                         enableTranscode: false,

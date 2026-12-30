@@ -7,9 +7,12 @@ final class WebViewStore: NSObject, ObservableObject {
     @Published var isLoading: Bool = true
     @Published var loadError: String?
     @Published var externalSheetURL: URL?
+    @Published var currentPath: String = "/"
 
     let webView: WKWebView
     private var initialURL: URL?
+    private let refreshControl = UIRefreshControl()
+    private var urlObservation: NSKeyValueObservation?
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -36,8 +39,28 @@ final class WebViewStore: NSObject, ObservableObject {
         self.webView = webView
         super.init()
 
+        refreshControl.tintColor = UIColor(red: 159.0 / 255.0, green: 146.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0)
+        refreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
+        webView.scrollView.refreshControl = refreshControl
+
         webView.navigationDelegate = self
         webView.uiDelegate = self
+
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
+            let path = view.url?.path ?? "/"
+            Task { @MainActor [weak self] in
+                self?.currentPath = path.isEmpty ? "/" : path
+            }
+        }
+    }
+
+    @objc private func handlePullToRefresh() {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        reload()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.refreshControl.endRefreshing()
+        }
     }
 
     func loadIfNeeded(_ url: URL) {
@@ -47,6 +70,20 @@ final class WebViewStore: NSObject, ObservableObject {
             isLoading = true
             webView.load(URLRequest(url: url))
         }
+    }
+
+    func navigate(toPath path: String) {
+        guard let base = initialURL else { return }
+        let normalized = path.hasPrefix("/") ? path : "/\(path)"
+        if currentPath == normalized {
+            // Tapping the active tab scrolls to top smoothly
+            webView.scrollView.setContentOffset(.zero, animated: true)
+            return
+        }
+        guard let target = URL(string: normalized, relativeTo: base)?.absoluteURL else { return }
+        loadError = nil
+        currentPath = normalized
+        webView.load(URLRequest(url: target))
     }
 
     func reload() {
@@ -59,9 +96,7 @@ final class WebViewStore: NSObject, ObservableObject {
     }
 
     func goHome() {
-        guard let initialURL else { return }
-        loadError = nil
-        webView.load(URLRequest(url: initialURL))
+        navigate(toPath: "/")
     }
 
     func clearCacheAndReload() {

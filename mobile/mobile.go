@@ -48,7 +48,9 @@ func StartServer(dataDir string, cacheDir string, port int) {
 		}, nil)
 		startingUp.Store(false)
 
+		setActiveApp(app)
 		app.InitLogging(false)
+		bootstrapMobileDefaults(app, dataDir)
 
 		echoApp := core.NewEchoApp(app, &WebFS)
 

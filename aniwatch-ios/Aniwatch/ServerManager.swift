@@ -117,6 +117,15 @@ final class ServerManager: ObservableObject {
         startIfNeeded()
     }
 
+    func installStarterProviders() async -> Int {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let count = MobileInstallStarterProviders()
+                continuation.resume(returning: count)
+            }
+        }
+    }
+
     func handleDidBecomeActive() {
         configureAudioSession()
         guard didStartGoServer else { return }

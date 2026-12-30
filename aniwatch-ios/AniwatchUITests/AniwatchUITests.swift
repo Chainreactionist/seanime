@@ -40,6 +40,25 @@ final class AniwatchUITests: XCTestCase {
         let hydrated = webView.staticTexts.firstMatch.waitForExistence(timeout: 20)
             || webView.buttons.firstMatch.waitForExistence(timeout: 5)
         XCTAssertTrue(hydrated, "Expected Aniwatch React web UI to render content inside WKWebView.")
+
+        // Verify native iOS bottom tab bar exists and switches routes cleanly
+        let discoverTab = app.buttons["aniwatch.tab.discover"]
+        XCTAssertTrue(discoverTab.waitForExistence(timeout: 10), "Expected native Discover tab button.")
+        discoverTab.tap()
+
+        let settingsTab = app.buttons["aniwatch.tab.settings"]
+        XCTAssertTrue(settingsTab.exists, "Expected native Settings tab button.")
+        settingsTab.tap()
+
+        let homeTab = app.buttons["aniwatch.tab.home"]
+        XCTAssertTrue(homeTab.exists, "Expected native Home tab button.")
+        homeTab.tap()
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "Aniwatch-iOS-Simulator-Launch"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func fetchLocal(path: String) throws -> (statusCode: Int, body: String) {

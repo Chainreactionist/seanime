@@ -36,19 +36,30 @@ struct ContentView: View {
                 splashView
 
             case .ready:
-                ZStack {
-                    AniwatchWebView(webView: webViewStore.webView)
-                        .onAppear {
-                            webViewStore.loadIfNeeded(serverManager.serverURL)
-                        }
+                VStack(spacing: 0) {
+                    ZStack {
+                        AniwatchWebView(webView: webViewStore.webView)
+                            .onAppear {
+                                webViewStore.loadIfNeeded(serverManager.serverURL)
+                            }
 
-                    if let loadError = webViewStore.loadError {
-                        errorView(
-                            title: "Could not load Aniwatch",
-                            message: loadError,
-                            onRetry: { webViewStore.reload() }
-                        )
+                        if let loadError = webViewStore.loadError {
+                            errorView(
+                                title: "Could not load Aniwatch",
+                                message: loadError,
+                                onRetry: { webViewStore.reload() }
+                            )
+                        }
                     }
+
+                    NativeTabBar(
+                        currentPath: webViewStore.currentPath,
+                        onSelect: { path in
+                            let generator = UIImpactFeedbackGenerator(style: .light)
+                            generator.impactOccurred()
+                            webViewStore.navigate(toPath: path)
+                        }
+                    )
                 }
 
             case .failed(let message):
@@ -134,3 +145,63 @@ struct ContentView: View {
         .accessibilityIdentifier("aniwatch.error")
     }
 }
+
+private struct NativeTabItem: Identifiable {
+    let id: String
+    let title: String
+    let icon: String
+    let path: String
+}
+
+private struct NativeTabBar: View {
+    let currentPath: String
+    let onSelect: (String) -> Void
+
+    private let items: [NativeTabItem] = [
+        NativeTabItem(id: "home", title: "Home", icon: "house.fill", path: "/"),
+        NativeTabItem(id: "discover", title: "Discover", icon: "safari.fill", path: "/discover"),
+        NativeTabItem(id: "search", title: "Search", icon: "magnifyingglass", path: "/search"),
+        NativeTabItem(id: "manga", title: "Manga", icon: "book.fill", path: "/manga"),
+        NativeTabItem(id: "settings", title: "Settings", icon: "gearshape.fill", path: "/settings"),
+    ]
+
+    private let activeColor = Color(red: 159.0 / 255.0, green: 146.0 / 255.0, blue: 255.0 / 255.0)
+    private let barBackground = Color(red: 16.0 / 255.0, green: 16.0 / 255.0, blue: 18.0 / 255.0)
+
+    private func isActive(_ item: NativeTabItem) -> Bool {
+        if item.path == "/" {
+            return currentPath == "/" || currentPath.isEmpty
+        }
+        return currentPath.hasPrefix(item.path)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                let active = isActive(item)
+                Button {
+                    onSelect(item.path)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 18, weight: active ? .semibold : .regular))
+                        Text(item.title)
+                            .font(.system(size: 10, weight: active ? .semibold : .medium))
+                    }
+                    .foregroundStyle(active ? activeColor : Color.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("aniwatch.tab.\(item.id)")
+            }
+        }
+        .padding(.horizontal, 4)
+        .background(barBackground.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) {
+            Divider().background(Color.white.opacity(0.08))
+        }
+    }
+}
+

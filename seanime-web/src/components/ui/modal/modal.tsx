@@ -20,7 +20,7 @@ export const ModalAnatomy = defineStyleAnatomy({
     ]),
     content: cva([
         "UI-Modal__content",
-        "z-50 grid relative w-full w-full shadow-xl border border-[rgb(255_255_255_/_5%)] max-w-lg gap-4 bg-[--paper] p-6 duration-200",
+        "z-50 grid relative w-full min-w-0 max-w-[calc(100vw-1rem)] sm:max-w-lg shadow-xl border border-[rgb(255_255_255_/_5%)] gap-4 bg-[--paper] p-4 sm:p-6 duration-200 rounded-2xl overflow-x-hidden",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
         "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         // "data-[state=open]:slide-in-from-top-[40%] data-[state=closed]:slide-out-to-bottom-[40%]",
@@ -28,7 +28,6 @@ export const ModalAnatomy = defineStyleAnatomy({
         "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         // __isDesktop__ && "mt-10",
         // __isDesktop__ && "select-none",
-        "sm:rounded-2xl",
     ]),
     close: cva([
         "UI-Modal__close",
@@ -130,7 +129,7 @@ export function Modal(props: ModalProps) {
             <DialogPrimitive.Overlay className={cn(ModalAnatomy.overlay(), overlayClass)}>
                 <div
                     className={cn(
-                        "overflow-y-auto absolute inset-0 grid place-items-center p-0 md:p-4",
+                        "overflow-y-auto overflow-x-hidden absolute inset-0 grid place-items-center p-2 md:p-4",
                         __isDesktop__ && "md:p-8",
                     )}
                 >

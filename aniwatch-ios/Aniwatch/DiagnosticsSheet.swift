@@ -9,6 +9,8 @@ struct DiagnosticsSheet: View {
     @State private var logsText: String = ""
     @State private var crashText: String = ""
     @State private var copiedURL: Bool = false
+    @State private var installingProviders: Bool = false
+    @State private var providerResult: String?
 
     var body: some View {
         NavigationStack {
@@ -46,6 +48,39 @@ struct DiagnosticsSheet: View {
                     } label: {
                         Label("Open in Safari", systemImage: "safari")
                     }
+                }
+
+                Section {
+                    Button {
+                        installingProviders = true
+                        providerResult = nil
+                        Task {
+                            let count = await serverManager.installStarterProviders()
+                            installingProviders = false
+                            providerResult = count > 0
+                                ? "Installed/refreshed \(count) starter providers."
+                                : "Could not reach GitHub to install providers."
+                        }
+                    } label: {
+                        HStack {
+                            Label("Install / Refresh Starter Providers", systemImage: "puzzlepiece.extension")
+                            Spacer()
+                            if installingProviders {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(installingProviders)
+
+                    if let providerResult {
+                        Text(providerResult)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Streaming & Manga Providers")
+                } footer: {
+                    Text("Installs verified online streaming, torrent, and manga providers (AnimeHeaven, KickAssAnime, AnimeGG, AnimeTosho, MangaFire).")
                 }
 
                 Section {

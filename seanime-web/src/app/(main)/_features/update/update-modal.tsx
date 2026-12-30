@@ -74,6 +74,8 @@ export function UpdateModal(props: UpdateModalProps) {
 
     if (!updateModalOpen && (serverStatus?.settings?.library?.disableUpdateCheck || isLoading || !updateData || !updateData.release)) return null
 
+    const isAniwatchIOS = typeof navigator !== "undefined" && /Aniwatch\/iOS/i.test(navigator.userAgent)
+
     return (
         <>
             <VerticalMenu
@@ -90,12 +92,12 @@ export function UpdateModal(props: UpdateModalProps) {
             <Modal
                 open={updateModalOpen}
                 onOpenChange={() => ignoreUpdate()}
-                contentClass="max-w-3xl"
+                contentClass="max-w-[calc(100vw-1rem)] sm:max-w-3xl"
             >
                 <Downloader release={updateData?.release} />
 
-                <div className="space-y-2">
-                    <h3 className="text-center">A new update is available!</h3>
+                <div className="space-y-2 min-w-0">
+                    <h3 className="text-center pr-8">A new update is available!</h3>
                     <h4 className="font-bold flex gap-2 text-center items-center justify-center">
                         <span className="text-[--muted]">{updateData?.current_version}</span> <FiArrowRight />
                         <span className="text-indigo-200">{updateData?.release?.version}</span></h4>
@@ -105,14 +107,19 @@ export function UpdateModal(props: UpdateModalProps) {
                         description="Update Seanime from the desktop application."
                     />}
 
+                    {isAniwatchIOS && <Alert
+                        intent="info"
+                        description="Update Aniwatch iOS from SideStore/AltStore or GitHub Releases after merging upstream into your personal branch."
+                    />}
+
                     <UpdateChangelogBody updateData={updateData} />
 
-                    <div className="flex gap-2 w-full items-center !mt-4">
-                        {!serverStatus?.isDesktopSidecar && <Modal
+                    <div className="flex flex-wrap gap-2 w-full items-center !mt-4">
+                        {!serverStatus?.isDesktopSidecar && !isAniwatchIOS && <Modal
                             trigger={<Button leftIcon={<GrInstall className="text-2xl" />}>
                                 Update now
                             </Button>}
-                            contentClass="max-w-xl"
+                            contentClass="max-w-[calc(100vw-1rem)] sm:max-w-xl"
                             title={<span>Update Seanime</span>}
                         >
                             <div className="space-y-4">
@@ -125,11 +132,11 @@ export function UpdateModal(props: UpdateModalProps) {
                                 </Button>
                             </div>
                         </Modal>}
-                        <div className="flex flex-1" />
+                        <div className="hidden sm:flex sm:flex-1" />
                         <SeaLink href={updateData?.release?.html_url || ""} target="_blank">
                             <Button intent="white-subtle" rightIcon={<BiLinkExternal />}>See on GitHub</Button>
                         </SeaLink>
-                        {!serverStatus?.isDesktopSidecar &&
+                        {!serverStatus?.isDesktopSidecar && !isAniwatchIOS &&
                             <Button intent="white" leftIcon={<BiDownload />} onClick={() => setDownloaderOpen(true)}>Download</Button>}
                     </div>
                 </div>

@@ -179,7 +179,7 @@ export function HomeScreen() {
                     )}
                 />
 
-                <div className="text-center space-y-6 py-10 z-[10] relative">
+                <div className="text-center space-y-6 py-10 px-4 sm:px-6 z-[10] relative">
                     <h2>Your home screen is empty</h2>
 
                     {!!serverStatus?.settings?.library?.libraryPath && <>
@@ -233,8 +233,10 @@ export function HomeScreen() {
 
                 </div>
 
-                <h3>Trending Right Now</h3>
-                <DiscoverTrending />
+                <div className="px-4 sm:px-6 space-y-4">
+                    <h3>Trending Right Now</h3>
+                    <DiscoverTrending />
+                </div>
 
                 <div data-home-screen-item-divider className="h-8" />
 
