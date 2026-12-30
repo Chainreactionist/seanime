@@ -28,15 +28,36 @@ final class AniwatchUITests: XCTestCase {
         // Pause briefly on Home so hero & carousels render cleanly in the demo video
         sleep(3)
 
-        // Tap through all 5 native Apple tabs with smooth pacing for the Simulator video
-        for tabName in ["Discover", "Search", "Extensions", "Settings", "Home"] {
-            let tabButton = tabBar.buttons[tabName]
-            XCTAssertTrue(tabButton.waitForExistence(timeout: 5), "Expected native '\(tabName)' tab.")
-            tabButton.tap()
+        // Discover tab + tap Action genre pill
+        tabBar.buttons["Discover"].tap()
+        sleep(2)
+        if app.buttons["Action"].waitForExistence(timeout: 3) {
+            app.buttons["Action"].tap()
             sleep(2)
         }
 
-        // Verify native Settings toggles exist
+        // Search tab -> tap Frieren suggestion -> open AnimeDetailView
+        tabBar.buttons["Search"].tap()
+        sleep(2)
+        if app.buttons["Frieren"].waitForExistence(timeout: 3) {
+            app.buttons["Frieren"].tap()
+            sleep(3)
+            let firstResult = app.scrollViews.buttons.firstMatch
+            if firstResult.waitForExistence(timeout: 6) {
+                firstResult.tap()
+                sleep(4)
+            }
+        }
+
+        // Extensions tab -> switch to Marketplace
+        tabBar.buttons["Extensions"].tap()
+        sleep(2)
+        if app.buttons["Marketplace"].waitForExistence(timeout: 3) {
+            app.buttons["Marketplace"].tap()
+            sleep(2)
+        }
+
+        // Settings tab -> verify native Prefer English Dub toggle
         tabBar.buttons["Settings"].tap()
         XCTAssertTrue(
             app.switches["Prefer English Dub"].waitForExistence(timeout: 5)
@@ -47,7 +68,7 @@ final class AniwatchUITests: XCTestCase {
 
         // Return to Home and capture launch screenshot
         tabBar.buttons["Home"].tap()
-        sleep(1)
+        sleep(2)
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "Aniwatch-Pure-SwiftUI-Home"

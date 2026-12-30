@@ -199,6 +199,7 @@ struct PosterCard: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
                 ArtworkImage(urlString: media.posterURL, cornerRadius: 14)
+                    .frame(width: width, height: width.map { $0 * 1.48 })
                     .aspectRatio(2.0 / 3.0, contentMode: .fit)
 
                 if let score = media.averageScore {
